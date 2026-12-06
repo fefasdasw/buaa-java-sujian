@@ -1,0 +1,19 @@
+# Build outputs
+build/
+dist/
+out/
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+nbproject/private/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
