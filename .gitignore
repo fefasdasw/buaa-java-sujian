@@ -2,6 +2,7 @@
 build/
 dist/
 out/
+out-a/
 target/
 *.class
 

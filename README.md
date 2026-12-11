@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-初稿阶段：已完成技术选型，仓库内为 JHotDraw 7.6 官方源码底座。教学业务代码（教师端/学生端、Socket 课堂、点名授权、PPT 分页批注等）将在后续提交中逐步加入。
+已完成 JHotDraw 7.6 底座和 A 部分教学画布；B 部分网络与权限模块位于 `src/main/java/com/tonghui/net/`，C 部分主窗口与学生列表界面尚待接入。
 
 ## 快速体验
 
@@ -31,6 +31,18 @@ java -jar "release/JHotDraw Draw.jar"
 推荐使用 IntelliJ IDEA 打开本目录，将 `src/main/java` 标记为源码根，运行 `org.jhotdraw.samples.draw.Main`。项目自带 Ant 与 Maven 配置；当前机器需自行安装 Ant/Maven，或直接在 IDE 中构建。
 
 课程要求 Java 17，请优先使用 JDK 17 进行开发与验收。
+
+## A 画布底座
+
+A 部分代码在 `src/main/java/com/tonghui/canvas/`，入口为 `TeachingCanvas`（同时是 `JPanel` 和 `CanvasService`）。已实现图形/直线/文本/图片、中文字体、选择/移动/八向缩放/旋转手柄/删除、图层置顶/上移/下移/置底、画布自适应、撤销重做、分页、`.thui` 工程保存、PNG 导出、只读模式和 `Operation` 同步；`CanvasNetBridge` 可直接完成与 B 的上下行接线。
+
+```powershell
+javac --release 17 -encoding UTF-8 -cp "release/JHotDraw Draw.jar" `
+  -d out/classes (Get-ChildItem src/main/java/com/tonghui -Recurse -Filter *.java).FullName
+java -cp "out/classes;release/JHotDraw Draw.jar" com.tonghui.canvas.TeachingCanvasApp
+```
+
+详细接口与自测见 `docs/A-画布底座.md`。
 
 ## 开源说明
 
