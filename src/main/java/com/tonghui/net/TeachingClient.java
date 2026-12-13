@@ -68,7 +68,9 @@ final class TeachingClient {
         }
 
         // 同步阻塞等待 WELCOME，握手失败即抛错
+        socket.setSoTimeout(10000);
         Message w = WireProtocol.readMessage(in);
+        socket.setSoTimeout(0);
         if (w == null || w.type != MessageType.WELCOME) {
             throw new IOException("未收到课堂欢迎消息(WELCOME)");
         }
@@ -168,7 +170,7 @@ final class TeachingClient {
 
     /** 上行本机操作（先本地预判，无权限则直接提示并丢弃）。 */
     void submitOp(Operation op) {
-        if (!canDraw()) {
+        if (!"ANSWER".equals(op.type()) && !canDraw()) {
             hub.error("当前无批注权限，已阻止本次操作");
             return;
         }
