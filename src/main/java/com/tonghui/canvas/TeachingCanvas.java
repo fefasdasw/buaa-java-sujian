@@ -1137,9 +1137,13 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         if (pages.isEmpty()) {
             createPage();
         }
-        if (!pages.isEmpty()) {
-            pages.get(currentPageIndex).removeUndoableEditListener(undoManager);
+        DefaultDrawing previousDrawing = pages.get(currentPageIndex);
+        // Flush edits while the outgoing page is still current. A project load
+        // replaces the page list before calling this method.
+        if (syncScheduled && !suppressOps && view.getDrawing() == previousDrawing) {
+            syncFromDrawing(false);
         }
+        previousDrawing.removeUndoableEditListener(undoManager);
         int oldPage = currentPageIndex;
         currentPageIndex = Math.max(0, Math.min(page, pages.size() - 1));
         DefaultDrawing drawing = pages.get(currentPageIndex);

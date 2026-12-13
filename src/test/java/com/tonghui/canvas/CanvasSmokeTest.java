@@ -36,6 +36,7 @@ public final class CanvasSmokeTest {
     }
 
     public static void main(String[] args) throws Exception {
+        verifyEditBeforePageSwitch();
         AtomicReference<Throwable> failure = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             try {
@@ -173,6 +174,40 @@ public final class CanvasSmokeTest {
         check(count(remote) == 1, "远端 UPDATE 不应重复添加图形");
         remote.applyRemote(Operation.of("DELETE", "remote-1", "{\"page\":0}", "S1"));
         check(count(remote) == 0, "远端 DELETE 应移除图形");
+    }
+
+    private static void verifyEditBeforePageSwitch() throws Exception {
+        List<Operation> updates = new ArrayList<>();
+        SwingUtilities.invokeAndWait(() -> {
+            TeachingCanvas source = new TeachingCanvas();
+            String id = source.addText("旧内容", 200, 160);
+            source.newPage();
+            source.gotoPage(0);
+
+            List<String> events = new ArrayList<>();
+            source.addListener(op -> {
+                if ("UPDATE".equals(op.type())) {
+                    updates.add(op);
+                    events.add(op.type());
+                }
+            });
+            source.addPropertyChangeListener("currentPage", event -> events.add("currentPage"));
+
+            TeachingText text = (TeachingText) source.getDrawingView().getDrawing()
+                    .getFiguresFrontToBack().get(0);
+            text.setText("切页前修改");
+            source.gotoPage(1);
+
+            check(events.equals(List.of("UPDATE", "currentPage")),
+                    "切页前必须先同步旧页编辑，实际事件顺序 " + events);
+            Operation update = updates.get(0);
+            check(id.equals(update.figureId()), "UPDATE 应指向已编辑的对象");
+            var payload = OpJson.decode(update.json());
+            check(OpJson.getInt(payload, "page", -1) == 0, "UPDATE 应指向旧页");
+            check("切页前修改".equals(payload.get("text")), "UPDATE 应携带修改后的文字");
+        });
+        SwingUtilities.invokeAndWait(() ->
+                check(updates.size() == 1, "延迟同步不应重复发送 UPDATE"));
     }
 
     private static void verifyRotationSync() {
