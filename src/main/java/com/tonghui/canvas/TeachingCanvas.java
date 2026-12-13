@@ -19,10 +19,11 @@ import org.jhotdraw.draw.TextAreaFigure;
 import org.jhotdraw.draw.TextHolderFigure;
 import org.jhotdraw.draw.event.FigureAdapter;
 import org.jhotdraw.draw.event.FigureEvent;
-import org.jhotdraw.draw.event.FigureSelectionEvent;
 import org.jhotdraw.draw.event.ToolAdapter;
 import org.jhotdraw.draw.event.ToolEvent;
-import org.jhotdraw.draw.io.ImageOutputFormat;
+import java.awt.RenderingHints;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import org.jhotdraw.draw.tool.CreationTool;
 import org.jhotdraw.draw.tool.ImageTool;
 import org.jhotdraw.draw.tool.Tool;
@@ -127,7 +128,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private final List<CanvasListener> listeners = new CopyOnWriteArrayList<>();
     private final List<JComponent> editControls = new ArrayList<>();
     private final DefaultListModel<String> layerModel = new DefaultListModel<>();
-    private final List<Figure> layerFigures = new ArrayList<>();
+    private final List<PageLayers> layers = new ArrayList<>();
     private final JLabel pageLabel = new JLabel();
 
     private final FigureAdapter figureWatcher = new FigureAdapter() {
@@ -199,7 +200,6 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         createPage();
         showPage(0);
         syncFromDrawing(true);
-        view.addFigureSelectionListener(this::onSelectionChanged);
         SwingUtilities.invokeLater(this::fitCanvasToView);
     }
 
@@ -272,6 +272,76 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         showPage(pages.size() - 1);
     }
 
+    public String publishQuestion(File file) throws IOException {
+        requireEditable();
+        TeachingImage image = new TeachingImage();
+        image.loadImage(file);
+        BufferedImage data = image.getBufferedImage();
+        if (data == null) throw new IOException("无法读取题目图片");
+        double scale = Math.min(800.0 / data.getWidth(), 660.0 / data.getHeight());
+        double w = data.getWidth() * scale, h = data.getHeight() * scale;
+        image.setBounds(new Point2D.Double(420 - w / 2, 360 - h / 2),
+                new Point2D.Double(420 + w / 2, 360 + h / 2));
+        pinQuestion(image);
+        newPage();
+        String id = addFigure(image, currentPageIndex);
+        view.clearSelection();
+        emit("QUESTION", id, Map.of("page", currentPageIndex));
+        return id;
+    }
+
+    public void appendSlides(List<byte[]> slides) {
+        requireEditable();
+        int first = pages.size();
+        for (byte[] bytes : slides) {
+            TeachingImage image = new TeachingImage();
+            image.setImageData(bytes);
+            BufferedImage data = image.getBufferedImage();
+            double scale = Math.min(PAGE_WIDTH / data.getWidth(), PAGE_HEIGHT / data.getHeight());
+            double dx = (PAGE_WIDTH - data.getWidth() * scale) / 2;
+            double dy = (PAGE_HEIGHT - data.getHeight() * scale) / 2;
+            image.setBounds(new Point2D.Double(dx, dy), new Point2D.Double(PAGE_WIDTH - dx, PAGE_HEIGHT - dy));
+            pinQuestion(image);
+            createPage();
+            addFigure(image, pages.size() - 1);
+        }
+        if (!slides.isEmpty()) gotoPage(first);
+    }
+
+    public void followPage(int page) {
+        if (page < 0) return;
+        ensurePage(page);
+        if (currentPageIndex != page) gotoPage(page);
+        else refreshPageLabel();
+    }
+
+    private static void pinQuestion(TeachingImage image) {
+        image.setSelectable(false);
+        image.setRemovable(false);
+        image.setTransformable(false);
+    }
+
+    public String putAnswer(int page, String previous, int slot, String text) {
+        requireEditable();
+        if (previous != null && figuresById.get(previous) instanceof TeachingText note) {
+            withSuppress(() -> {
+                note.willChange();
+                note.setText(text);
+                note.changed();
+            });
+            states.put(previous, FigureState.of(note));
+            emit("UPDATE", previous, stateJson(note, page, false));
+            view.repaint();
+            return previous;
+        }
+        TeachingText note = new TeachingText(text);
+        double y = 18 + slot * 114;
+        note.setBounds(new Point2D.Double(844, y), new Point2D.Double(1260, y + 104));
+        String id = addFigure(note, page);
+        view.clearSelection();
+        return id;
+    }
+
     @Override
     public void gotoPage(int page) {
         if (pages.isEmpty()) {
@@ -317,6 +387,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             case "DELETE", "REMOVE" -> applyDelete(id);
             case "CLEAR" -> applyClear(page);
             case "Z_ORDER" -> applyRemoteOrder(page, payload.get("order"));
+            case "LAYERS" -> receiveLayers(page, payload.get("layers"));
             default -> {
                 // 未知类型由 C/B 决定是否处理，画布不吞掉其他事件。
             }
@@ -329,18 +400,27 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             throw new IllegalArgumentException("工程文件不能为空");
         }
         try {
-            File parent = f.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                throw new IOException("无法创建目录: " + parent);
-            }
             CanvasProject project = new CanvasProject(
                     new ArrayList<>(pages),
                     currentPageIndex,
                     new HashMap<>(figuresById),
                     new HashMap<>(pageByFigureId));
-            try (ObjectOutputStream out = new ObjectOutputStream(
-                    new BufferedOutputStream(new FileOutputStream(f)))) {
-                out.writeObject(project);
+            project.layers = new ArrayList<>();
+            for (int i = 0; i < pages.size(); i++) {
+                project.layers.add(layers.get(i).snapshot(pages.get(i).getFiguresFrontToBack()));
+            }
+            // Undo edits reference the live editor; only persist document state.
+            var drawing = currentDrawing();
+            drawing.removeUndoableEditListener(undoManager);
+            try {
+                writeComplete(f, tmp -> {
+                    try (ObjectOutputStream out = new ObjectOutputStream(
+                            new BufferedOutputStream(new FileOutputStream(tmp)))) {
+                        out.writeObject(project);
+                    }
+                });
+            } finally {
+                drawing.addUndoableEditListener(undoManager);
             }
             currentFile = f;
         } catch (IOException e) {
@@ -354,13 +434,40 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             throw new IllegalArgumentException("导出文件不能为空");
         }
         try {
-            File parent = f.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                throw new IOException("无法创建目录: " + parent);
+            BufferedImage page = new BufferedImage((int) PAGE_WIDTH, (int) PAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
+            var g = page.createGraphics();
+            try {
+                g.setColor(Color.WHITE);
+                g.fillRect(0, 0, page.getWidth(), page.getHeight());
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g.setClip(0, 0, page.getWidth(), page.getHeight());
+                currentDrawing().draw(g);
+            } finally {
+                g.dispose();
             }
-            new ImageOutputFormat().write(f, currentDrawing());
+            writeComplete(f, tmp -> {
+                if (!ImageIO.write(page, "png", tmp)) throw new IOException("PNG 编码失败");
+            });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    @FunctionalInterface
+    interface FileWriter {
+        void write(File temporary) throws IOException;
+    }
+
+    static void writeComplete(File target, FileWriter writer) throws IOException {
+        var path = target.toPath().toAbsolutePath();
+        Files.createDirectories(path.getParent());
+        var tmp = Files.createTempFile(path.getParent(), ".tonghui-", ".tmp");
+        try {
+            writer.write(tmp.toFile());
+            Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 
@@ -544,6 +651,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
         pages.clear();
         pages.addAll(project.pages);
+        layers.clear();
+        for (int i = 0; i < pages.size(); i++) {
+            layers.add(project.layers == null ? new PageLayers() : project.layers.get(i));
+        }
         figuresById.clear();
         figuresById.putAll(project.figuresById);
         pageByFigureId.clear();
@@ -655,6 +766,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
                 }
             }
         }
+        layers.get(currentPageIndex).sort(next);
         if (current.equals(next)) {
             return;
         }
@@ -697,11 +809,14 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             return;
         }
         List<Figure> ordered = new ArrayList<>(frontToBack);
+        ordered.retainAll(current);
         for (Figure figure : current) {
             if (!ordered.contains(figure)) {
                 ordered.add(figure);
             }
         }
+        layers.get(pages.indexOf(drawing)).sort(ordered);
+        if (ordered.equals(current)) return;
         for (Figure figure : current) {
             drawing.basicRemove(figure);
         }
@@ -769,13 +884,18 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         panel.setBorder(BorderFactory.createTitledBorder("图层（上 → 下）"));
 
         layerList = new JList<>(layerModel);
-        layerList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        layerList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        layerList.setFixedCellHeight(32);
         layerList.setVisibleRowCount(20);
         layerList.addListSelectionListener(e -> {
             if (e.getValueIsAdjusting() || refreshingLayers) {
                 return;
             }
-            selectFiguresFromLayerList();
+            int index = layerList.getSelectedIndex();
+            if (index >= 0) {
+                layers.get(currentPageIndex).active = layers.get(currentPageIndex).order.get(index);
+                view.clearSelection();
+            }
         });
         editControls.add(layerList);
 
@@ -783,11 +903,12 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         layerScroll.setPreferredSize(new Dimension(190, 300));
         panel.add(layerScroll, BorderLayout.CENTER);
 
-        JPanel buttons = new JPanel(new GridLayout(2, 2, 4, 4));
-        buttons.add(editButton("置顶", this::bringSelectionToFront));
-        buttons.add(editButton("上移", this::bringSelectionForward));
-        buttons.add(editButton("下移", this::sendSelectionBackward));
-        buttons.add(editButton("置底", this::sendSelectionToBack));
+        JPanel buttons = new JPanel(new GridLayout(0, 1, 4, 4));
+        buttons.add(editButton("＋ 新建图层", this::newLayer));
+        JPanel moves = new JPanel(new GridLayout(1, 2, 4, 0));
+        moves.add(editButton("↑ 上移", () -> moveLayer(-1)));
+        moves.add(editButton("↓ 下移", () -> moveLayer(1)));
+        buttons.add(moves);
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
@@ -997,6 +1118,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         AttributeKeys.CANVAS_FILL_COLOR.set(drawing, Color.WHITE);
         int index = pages.size();
         pages.add(drawing);
+        layers.add(new PageLayers());
         drawing.addUndoableEditListener(e -> onPageEdited(index));
         return drawing;
     }
@@ -1018,6 +1140,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         if (!pages.isEmpty()) {
             pages.get(currentPageIndex).removeUndoableEditListener(undoManager);
         }
+        int oldPage = currentPageIndex;
         currentPageIndex = Math.max(0, Math.min(page, pages.size() - 1));
         DefaultDrawing drawing = pages.get(currentPageIndex);
         view.setDrawing(drawing);
@@ -1027,6 +1150,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         view.setEnabled(editable);
         syncFromDrawing(true);
         refreshPageLabel();
+        firePropertyChange("currentPage", oldPage, currentPageIndex);
         view.repaint();
     }
 
@@ -1059,8 +1183,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         applyCjkFont(figure);
         withSuppress(() -> addWithUndo(drawing, figure));
         registerFigure(id, figure, page);
+        arrangeLayers(page);
         states.put(id, FigureState.of(figure));
-        if (page == currentPageIndex) {
+        if (page == currentPageIndex && figure.isSelectable()) {
             view.clearSelection();
             view.addToSelection(figure);
         }
@@ -1076,6 +1201,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         idsByFigure.put(figure, id);
         figuresById.put(id, figure);
         pageByFigureId.put(id, page);
+        layers.get(page).assign(figure);
         figure.addFigureListener(figureWatcher);
     }
 
@@ -1123,6 +1249,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
                 }
             }
         }
+        arrangeLayers(currentPageIndex);
         refreshLayerList();
     }
 
@@ -1163,7 +1290,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private Map<String, Object> stateJson(Figure figure, int page, boolean includeImage) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("page", page);
+        values.put("layer", layers.get(page).owner(figure));
         values.put("shape", shapeOf(figure));
+        if (figure instanceof TeachingImage && !figure.isSelectable()) values.put("question", 1);
         Rectangle2D.Double bounds = figure instanceof RotatableFigure rotatable
                 ? rotatable.getBaseBounds() : figure.getBounds();
         values.put("x", round(bounds.x));
@@ -1221,7 +1350,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
                 drawing.add(created);
                 applyState(created, payload);
             });
+            layers.get(targetPage).receive(figure, payload.getOrDefault("layer", "1"));
             registerFigure(id, figure, targetPage);
+            arrangeLayers(targetPage);
         } else {
             Figure existing = figure;
             withSuppress(() -> applyState(existing, payload));
@@ -1292,6 +1423,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     }
 
     private void applyState(Figure figure, Map<String, String> payload) {
+        if (figure instanceof TeachingImage picture && "1".equals(payload.get("question"))) pinQuestion(picture);
         if (figure instanceof ImageFigure image && payload.containsKey("data")) {
             try {
                 image.setImageData(Base64.getDecoder().decode(payload.get("data")));
@@ -1432,102 +1564,85 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         }
     }
 
-    private void onSelectionChanged(FigureSelectionEvent event) {
-        if (!refreshingLayers) {
-            refreshLayerSelection();
+    void newLayer() {
+        requireEditable();
+        PageLayers page = layers.get(currentPageIndex);
+        page.active = (page.order.size() + 1) + "-" + UUID.randomUUID();
+        page.order.add(0, page.active);
+        view.clearSelection();
+        publishLayers();
+    }
+
+    void moveLayer(int delta) {
+        requireEditable();
+        PageLayers page = layers.get(currentPageIndex);
+        int from = page.order.indexOf(page.active);
+        int to = from + delta;
+        if (to < 0 || to >= page.order.size()) return;
+        List<String> before = List.copyOf(page.order);
+        Collections.swap(page.order, from, to);
+        List<String> after = List.copyOf(page.order);
+        currentDrawing().fireUndoableEditHappened(new AbstractUndoableEdit() {
+            @Override public void undo() {
+                super.undo();
+                page.merge(before);
+                publishLayers();
+            }
+            @Override public void redo() {
+                super.redo();
+                page.merge(after);
+                publishLayers();
+            }
+        });
+        publishLayers();
+    }
+
+    private void publishLayers() {
+        arrangeLayers(currentPageIndex);
+        refreshLayerList();
+        emit("LAYERS", null, Map.of("page", currentPageIndex,
+                "layers", String.join(",", layers.get(currentPageIndex).order)));
+    }
+
+    private void receiveLayers(int page, String csv) {
+        if (page < 0 || csv == null || csv.isBlank()) return;
+        ensurePage(page);
+        layers.get(page).merge(List.of(csv.split(",")));
+        arrangeLayers(page);
+        if (page == currentPageIndex) refreshLayerList();
+    }
+
+    private void arrangeLayers(int page) {
+        if (layers.get(page).order.size() == 1) return;
+        DefaultDrawing drawing = pages.get(page);
+        List<Figure> sorted = new ArrayList<>(drawing.getFiguresFrontToBack());
+        layers.get(page).sort(sorted);
+        if (!sorted.equals(drawing.getFiguresFrontToBack())) {
+            withSuppress(() -> applyFigureOrder(drawing, sorted));
+            view.repaint();
         }
     }
 
     private void refreshLayerList() {
-        if (layerList == null) {
-            return;
-        }
+        if (layerList == null || layers.isEmpty()) return;
         refreshingLayers = true;
         try {
-            layerFigures.clear();
+            PageLayers page = layers.get(currentPageIndex);
+            Map<String, Integer> counts = new HashMap<>();
+            for (Figure figure : currentDrawing().getFiguresFrontToBack()) {
+                counts.merge(page.owner(figure), 1, Integer::sum);
+            }
             layerModel.clear();
-            List<Figure> figures = currentDrawing().getFiguresFrontToBack();
-            for (int i = 0; i < figures.size(); i++) {
-                Figure figure = figures.get(i);
-                layerFigures.add(figure);
-                layerModel.addElement((i + 1) + ". " + layerLabel(figure));
+            for (String id : page.order) {
+                layerModel.addElement("  图层 " + id.split("-", 2)[0] + "     ·     "
+                        + counts.getOrDefault(id, 0) + " 个对象");
             }
-            layerList.setSelectedIndices(selectedLayerIndices());
+            int index = page.order.indexOf(page.active);
+            layerList.setSelectedIndex(index);
+            layerList.ensureIndexIsVisible(index);
         } finally {
             refreshingLayers = false;
         }
-    }
-
-    private void refreshLayerSelection() {
-        if (layerList == null || layerFigures.isEmpty()) {
-            return;
-        }
-        refreshingLayers = true;
-        try {
-            layerList.setSelectedIndices(selectedLayerIndices());
-        } finally {
-            refreshingLayers = false;
-        }
-    }
-
-    private int[] selectedLayerIndices() {
-        Set<Figure> selected = view.getSelectedFigures();
-        int count = 0;
-        for (Figure figure : layerFigures) {
-            if (selected.contains(figure)) {
-                count++;
-            }
-        }
-        int[] indices = new int[count];
-        int cursor = 0;
-        for (int i = 0; i < layerFigures.size(); i++) {
-            if (selected.contains(layerFigures.get(i))) {
-                indices[cursor++] = i;
-            }
-        }
-        return indices;
-    }
-
-    private void selectFiguresFromLayerList() {
-        List<Figure> selected = new ArrayList<>();
-        for (int index : layerList.getSelectedIndices()) {
-            if (index >= 0 && index < layerFigures.size()) {
-                selected.add(layerFigures.get(index));
-            }
-        }
-        refreshingLayers = true;
-        try {
-            view.clearSelection();
-            for (Figure figure : selected) {
-                view.addToSelection(figure);
-            }
-        } finally {
-            refreshingLayers = false;
-        }
-    }
-
-    private String layerLabel(Figure figure) {
-        String kind;
-        String detail = "";
-        if (figure instanceof TextHolderFigure text) {
-            kind = "文本";
-            detail = text.getText() == null ? "" : text.getText()
-                    .replaceAll("\\s+", " ").trim();
-            if (detail.length() > 18) {
-                detail = detail.substring(0, 18) + "…";
-            }
-        } else if (figure instanceof ImageFigure) {
-            kind = "图片";
-        } else if (figure instanceof EllipseFigure) {
-            kind = "椭圆";
-        } else if (figure instanceof LineFigure) {
-            kind = "直线";
-        } else if (figure instanceof RectangleFigure) {
-            kind = "矩形";
-        } else {
-            kind = "图形";
-        }
-        return detail.isEmpty() ? kind : kind + " · " + detail;
     }
 
     private static void applyCjkFont(Figure figure) {

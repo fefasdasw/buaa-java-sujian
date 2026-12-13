@@ -48,6 +48,7 @@ final class TeachingServer {
     private final List<Operation> history = new ArrayList<>();
     private long seq = 0;
     private Mode mode = Mode.TEACHER_ONLY;
+    private volatile String questionId;
     private int currentPage = 0;
     private int totalPages = 1;
     private AuthToken activeToken = null;
@@ -177,6 +178,19 @@ final class TeachingServer {
         if (op == null) {
             return;
         }
+        if ("QUESTION".equals(op.type())) return;
+        if ("ANSWER".equals(op.type())) {
+            String text = op.json();
+            if (questionId != null && questionId.equals(op.figureId())
+                    && text != null && !text.isBlank() && text.length() <= 60) {
+                hub.remoteOp(new Operation("ANSWER", op.figureId(), text.strip(), c.id, 0));
+            } else {
+                Message error = Message.of(MessageType.ERROR);
+                error.a = "题目已更新或答案无效，请重新提交";
+                writeLocked(c, error);
+            }
+            return;
+        }
         long now = System.currentTimeMillis();
         boolean ok;
         Mode curMode;
@@ -200,6 +214,7 @@ final class TeachingServer {
         if (op == null) {
             return;
         }
+        if ("QUESTION".equals(op.type())) questionId = op.figureId();
         Operation secured = new Operation(op.type(), op.figureId(), op.json(), "teacher", 0);
         publish(secured, null);
     }

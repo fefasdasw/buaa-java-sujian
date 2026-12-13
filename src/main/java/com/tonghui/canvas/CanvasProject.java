@@ -18,6 +18,7 @@ public final class CanvasProject implements Serializable {
     public final int currentPage;
     public final Map<String, Figure> figuresById;
     public final Map<String, Integer> pageByFigureId;
+    List<PageLayers> layers;
 
     public CanvasProject(List<DefaultDrawing> pages, int currentPage,
                          Map<String, Figure> figuresById,
