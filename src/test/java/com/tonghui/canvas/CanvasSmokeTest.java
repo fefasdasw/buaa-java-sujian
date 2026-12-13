@@ -236,6 +236,8 @@ public final class CanvasSmokeTest {
 
         JTextArea editor = findTextArea(view);
         check(editor != null, "单击已选中的文本应打开编辑框");
+        check(editor.getBackground().getAlpha() == 255,
+                "编辑框背景应不透明，避免底层文字透出形成重影");
         check("旧内容".equals(editor.getText()), "编辑框应带出原有文本");
         editor.setText("新内容");
 
@@ -246,6 +248,13 @@ public final class CanvasSmokeTest {
         TextAreaCreationTool creation = (TextAreaCreationTool) canvas.textTool();
         check("".equals(((TextHolderFigure) creation.getPrototype()).getText()),
                 "新建文本应从空内容开始，不带默认 Text");
+
+        canvas.setTextBorderVisible(false);
+        check(figure.get(AttributeKeys.STROKE_COLOR).getAlpha() == 0,
+                "关闭文字框后文本描边应透明");
+        canvas.setTextBorderVisible(true);
+        check(figure.get(AttributeKeys.STROKE_COLOR).getAlpha() == 255,
+                "重新打开文字框后文本描边应恢复");
     }
 
     private static MouseEvent mouseEvent(Component source, Point point, int id) {

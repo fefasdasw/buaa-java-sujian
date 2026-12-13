@@ -25,7 +25,6 @@ import org.jhotdraw.draw.event.ToolEvent;
 import org.jhotdraw.draw.io.ImageOutputFormat;
 import org.jhotdraw.draw.tool.CreationTool;
 import org.jhotdraw.draw.tool.ImageTool;
-import org.jhotdraw.draw.tool.TextAreaCreationTool;
 import org.jhotdraw.draw.tool.Tool;
 import org.jhotdraw.undo.UndoRedoManager;
 
@@ -46,6 +45,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
+import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
@@ -114,6 +114,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             "Source Han Sans SC", "SimHei", "Dialog"
     };
     private static final Font CJK_FONT = chooseCjkFont();
+    private static final Color TRANSPARENT_STROKE = new Color(0, 0, 0, 0);
 
     private final DefaultDrawingEditor editor = new DefaultDrawingEditor();
     private final DefaultDrawingView view = new TeachingDrawingView();
@@ -152,7 +153,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private boolean refreshingLayers;
     private boolean suppressOps;
     private boolean syncScheduled;
+    private boolean textBorderVisible = true;
     private File currentFile;
+    private JToggleButton textBorderToggle;
 
     public TeachingCanvas() {
         super(new BorderLayout());
@@ -436,6 +439,37 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             return;
         }
         view.selectAll();
+    }
+
+    /** 控制文字框是否显示；有选中文本时作用于选中项，否则作用于当前页全部文本。 */
+    public void setTextBorderVisible(boolean visible) {
+        requireEditable();
+        textBorderVisible = visible;
+        if (textBorderToggle != null && textBorderToggle.isSelected() != visible) {
+            textBorderToggle.setSelected(visible);
+        }
+
+        List<Figure> targets = new ArrayList<>();
+        for (Figure figure : view.getSelectedFigures()) {
+            if (figure instanceof TextHolderFigure) {
+                targets.add(figure);
+            }
+        }
+        if (targets.isEmpty()) {
+            for (Figure figure : currentDrawing().getFiguresFrontToBack()) {
+                if (figure instanceof TeachingText) {
+                    targets.add(figure);
+                }
+            }
+        }
+        for (Figure figure : targets) {
+            figure.set(AttributeKeys.STROKE_COLOR,
+                    visible ? Color.BLACK : TRANSPARENT_STROKE);
+        }
+        if (!targets.isEmpty()) {
+            syncFromDrawing(false);
+            view.repaint();
+        }
     }
 
     public void undo() {
@@ -766,6 +800,12 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         bar.add(toolButton("椭圆", () -> setTool(creationTool(new TeachingEllipse()))));
         bar.add(toolButton("直线", () -> setTool(creationTool(new TeachingLine()))));
         bar.add(toolButton("文本", () -> setTool(textTool())));
+        textBorderToggle = new JToggleButton("文字框", true);
+        textBorderToggle.setToolTipText("取消选中后只显示文字，不显示文字框");
+        textBorderToggle.addActionListener(
+                e -> setTextBorderVisible(textBorderToggle.isSelected()));
+        editControls.add(textBorderToggle);
+        bar.add(textBorderToggle);
         bar.add(toolButton("图片", () -> setTool(imageTool())));
         bar.addSeparator();
         bar.add(editButton("删除", this::deleteSelection));
@@ -862,7 +902,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     }
 
     Tool textTool() {
-        TextAreaCreationTool tool = new TextAreaCreationTool(new TeachingText(""));
+        TeachingTextCreationTool tool = new TeachingTextCreationTool(
+                new TeachingText(""),
+                textBorderVisible ? Map.of()
+                        : Map.of(AttributeKeys.STROKE_COLOR, TRANSPARENT_STROKE));
         tool.setToolDoneAfterCreation(true);
         tool.addToolListener(new ToolAdapter() {
             @Override

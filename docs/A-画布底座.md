@@ -10,7 +10,7 @@
 | 画布内核 | 复用 JHotDraw `DefaultDrawing` / `DefaultDrawingView` / `DefaultDrawingEditor`，课堂图形增加旋转属性 |
 | 图形/直线/文本/图片 | `CreationTool`、`TextAreaCreationTool`、`ImageTool` + 直接 API |
 | 选择/移动/缩放/旋转/删除 | `SelectionTool` 八向缩放手柄 + `RotateHandle`；矩形/椭圆/文本/图片绕中心真正旋转 |
-| 文本与字体 | 自动选择系统可用中文字体（微软雅黑 / Noto Sans SC / 黑体），支持中文输入与显示；新建文本从空内容开始，选中后再次单击或双击即可编辑 |
+| 文本与字体 | 自动选择系统可用中文字体（微软雅黑 / Noto Sans SC / 黑体），支持中文输入与显示；新建文本从空内容开始，选中后再次单击或双击即可编辑；工具栏“文字框”开关可切换只显示文字 |
 | 图层顺序 | 右侧图层面板显示当前页层级；支持置顶、上移、下移、置底，并与撤销/重做、远端同步 |
 | 自适应画布 | 按可用区域自动缩放，窗口变化后重新铺满画布区域 |
 | 撤销/重做 | `UndoRedoManager`；新增/删除/旋转显式注册 `UndoableEdit` |
@@ -39,7 +39,7 @@ canvas.exportPng(new File("page.png"));    // 导出当前页
 
 额外 API：`addRectangle`、`addEllipse`、`addLine`、`addText`、`deleteSelection`、
 `undo`、`redo`、`rotateSelection`、`bringSelectionToFront`、`bringSelectionForward`、
-`sendSelectionBackward`、`sendSelectionToBack`、`load`、`currentPage`。
+`sendSelectionBackward`、`sendSelectionToBack`、`setTextBorderVisible`、`load`、`currentPage`。
 
 如果 C 只想做最少的接线，可以直接复用 `CanvasNetBridge`：
 

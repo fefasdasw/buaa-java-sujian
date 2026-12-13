@@ -3,7 +3,9 @@ package com.tonghui.canvas;
 import org.jhotdraw.draw.TextAreaFigure;
 import org.jhotdraw.draw.handle.Handle;
 import org.jhotdraw.draw.handle.RotateHandle;
+import org.jhotdraw.draw.tool.Tool;
 
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
@@ -18,6 +20,7 @@ class TeachingText extends TextAreaFigure implements RotatableFigure {
     private static final long serialVersionUID = 1L;
 
     private double rotation;
+    private boolean editing;
 
     TeachingText() {
     }
@@ -34,6 +37,30 @@ class TeachingText extends TextAreaFigure implements RotatableFigure {
     @Override
     public double getRotationRadians() {
         return rotation;
+    }
+
+    void setEditing(boolean editing) {
+        this.editing = editing;
+    }
+
+    @Override
+    public Color getFillColor() {
+        return editing ? Color.WHITE : super.getFillColor();
+    }
+
+    @Override
+    protected void drawText(Graphics2D g) {
+        if (!editing) {
+            super.drawText(g);
+        }
+    }
+
+    @Override
+    public Tool getTool(Point2D.Double p) {
+        if (isEditable() && contains(p)) {
+            return new TeachingTextEditingTool(this);
+        }
+        return null;
     }
 
     @Override
