@@ -75,6 +75,13 @@ public final class CanvasSmokeTest {
         check(canvas.pageCount() == 1, "初始应只有 1 页");
         check(count(canvas) == 5, "当前页应有 5 个图形，实际 " + count(canvas));
         check(localOps.size() >= 5, "本地操作应产生 Operation，实际 " + localOps.size());
+        Figure imageFigure = canvas.getDrawingView().getDrawing()
+                .getFiguresFrontToBack().stream()
+                .filter(f -> f instanceof org.jhotdraw.draw.ImageFigure)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("未找到图片图形"));
+        Color imageStroke = imageFigure.get(AttributeKeys.STROKE_COLOR);
+        check(imageStroke == null || imageStroke.getAlpha() == 0, "图片不应显示默认黑框");
 
         Figure textFigure = canvas.getDrawingView().getDrawing()
                 .getFiguresFrontToBack().stream()

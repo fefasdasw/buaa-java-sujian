@@ -44,12 +44,14 @@ public final class RoomTest {
             SwingUtilities.invokeAndWait(() -> {
                 w[0].setSize(w[0].getMinimumSize());
                 w[0].validate();
-                for (var button : new javax.swing.JButton[]{w[0].createClass, w[0].joinClass,
-                        w[0].room.grant, w[0].room.questions.publish,
+                for (var component : new javax.swing.JComponent[]{w[0].createClass, w[0].joinClass,
+                        w[0].room.grant, w[0].room.revoke, w[0].room.questions.publish,
+                        w[0].room.questions.withdraw, w[0].room.questionSeconds,
                         w[0].room.importSlides, w[0].room.jump}) {
-                    if (button.getWidth() == 0 || button.getVisibleRect().width < button.getWidth()
-                            || button.getVisibleRect().height < button.getHeight())
-                        throw new AssertionError("clipped: " + button.getText());
+                    if (component.getWidth() == 0 || component.getVisibleRect().width < component.getWidth()
+                            || component.getVisibleRect().height < component.getHeight())
+                        throw new AssertionError("clipped: " + (component instanceof javax.swing.JButton button
+                                ? button.getText() : component.getClass().getSimpleName()));
                 }
             });
             var ips = RoomBar.localIps();
@@ -92,17 +94,28 @@ public final class RoomTest {
             var image = java.io.File.createTempFile("question", ".png");
             image.deleteOnExit();
             javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(120, 60, 1), "png", image);
+            SwingUtilities.invokeAndWait(w[0].canvas::newPage);
+            await("question page", () -> w[1].canvas.currentPage() == 1
+                    && w[2].canvas.currentPage() == 1);
             SwingUtilities.invokeAndWait(() -> {
-                try {
-                    w[0].room.questions.publish(image);
-                } catch (java.io.IOException e) {
-                    throw new AssertionError(e);
-                }
+                w[0].room.questionSeconds.setValue(60);
+                w[0].room.questions.publish.doClick();
             });
             await("question", () -> w[0].room.questions.isVisible()
                     && w[1].room.questions.isVisible() && w[2].room.questions.isVisible()
                     && w[1].room.questions.submit.isEnabled()
-                    && w[2].canvas.currentPage() == 1 && !w[1].canvas.isEditable());
+                    && w[0].room.questions.withdraw.isEnabled()
+                    && w[2].canvas.currentPage() == 1 && !w[1].canvas.isEditable()
+                    && w[0].canvas.pageCount() == 2 && count(w[0]) == 0);
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    w[0].room.questions.attachImage(image);
+                } catch (java.io.IOException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            await("question image", () -> count(w[0]) == 1 && count(w[1]) == 1
+                    && count(w[2]) == 1 && hasQuestionImage(w[0]) && imageHasNoBorder(w[0]));
             SwingUtilities.invokeAndWait(() -> {
                 w[1].room.questions.answer.setText("第一次");
                 w[1].room.questions.submit.doClick();
@@ -149,17 +162,42 @@ public final class RoomTest {
             RoomBar teacher = w[0].room;
             BooleanSupplier locked = () -> !w[1].canvas.isEditable() && !w[2].canvas.isEditable()
                     && !w[3].canvas.isEditable() && w[0].canvas.isEditable();
-            await("default read only", () -> teacher.online() == 4 && w[3].room.online() == 4
-                    && w[3].room.questions.isVisible()
-                    && w[3].room.questions.submit.isEnabled()
-                    && !w[3].room.questions.conversation.getText().contains("修改后")
-                    && locked.getAsBoolean());
+            await("late join online", () -> teacher.online() == 4 && w[3].room.online() == 4);
+            await("late join question panel", () -> w[3].room.questions.isVisible());
+            await("late join answer enabled", () -> w[3].room.questions.submit.isEnabled());
+            SwingUtilities.invokeAndWait(() -> {
+                if (w[3].room.questions.conversation.getText().contains("修改后"))
+                    throw new AssertionError("late join saw another student's answer");
+            });
+            await("default read only", locked);
             SwingUtilities.invokeAndWait(() -> {
                 if (!"甲".equals(teacher.members.getItemAt(3).toString())
                         || !w[3].room.state.getText().startsWith("甲")
                         || teacher.members.getItemAt(1).toString().matches("S[0-9]+.*"))
                     throw new AssertionError("duplicate nicknames should stay as nicknames");
             });
+            SwingUtilities.invokeAndWait(teacher.questions.withdraw::doClick);
+            await("withdraw question", () -> teacher.questions.conversation.getText()
+                    .contains("教师已收回题目") && !teacher.questions.withdraw.isEnabled()
+                    && !w[1].room.questions.submit.isEnabled()
+                    && !w[2].room.questions.submit.isEnabled()
+                    && !w[3].room.questions.submit.isEnabled()
+                    && w[1].room.questions.conversation.getText().contains("教师已收回题目")
+                    && w[3].room.questions.conversation.getText().contains("教师已收回题目"));
+            SwingUtilities.invokeAndWait(() -> {
+                teacher.questionSeconds.setValue(2);
+                teacher.questions.publish.doClick();
+            });
+            await("timed question", () -> teacher.questions.withdraw.isEnabled()
+                    && w[1].room.questions.submit.isEnabled()
+                    && w[2].room.questions.submit.isEnabled()
+                    && w[3].room.questions.submit.isEnabled());
+            await("answer timeout", () -> !w[1].room.questions.submit.isEnabled()
+                    && !w[2].room.questions.submit.isEnabled()
+                    && !w[3].room.questions.submit.isEnabled());
+            SwingUtilities.invokeAndWait(teacher.questions.withdraw::doClick);
+            await("withdraw expired question", () -> !teacher.questions.withdraw.isEnabled()
+                    && w[1].room.questions.conversation.getText().contains("教师已收回题目"));
             SwingUtilities.invokeAndWait(() -> {
                 teacher.members.setSelectedIndex(1);
                 teacher.grant.doClick();
@@ -206,7 +244,7 @@ public final class RoomTest {
                     }
                     w[0].canvas.gotoPage(1);
                 });
-                await("question restored", () -> count(w[1]) == 1 && count(w[2]) == 1);
+                await("question restored", () -> count(w[1]) == 2 && count(w[2]) == 2);
                 System.out.println("PASS: PPTX export, follow, annotations, page isolation");
             }
             SwingUtilities.invokeAndWait(teacher.teacherOnly::doClick);
@@ -220,7 +258,7 @@ public final class RoomTest {
                     && count(w[2]) == beforeIsolation + 1);
             SwingUtilities.invokeAndWait(w[0].room::disconnect);
             await("disconnect", () -> w[2].room.online() == 0 && w[2].canvas.isEditable());
-            System.out.println("PASS: image, read-only answers, revision, replay, grant, revoke, expiry, all, disconnect");
+            System.out.println("PASS: optional image/no border, timed answer, withdraw, read-only answers, revision, replay, grant, revoke, expiry, all, disconnect");
         } finally {
             SwingUtilities.invokeAndWait(() -> {
                 for (MainFrame frame : w) if (frame != null) frame.dispose();
@@ -232,6 +270,13 @@ public final class RoomTest {
         return frame.canvas.getDrawingView().getDrawing().getFiguresFrontToBack().stream()
                 .anyMatch(f -> f instanceof org.jhotdraw.draw.ImageFigure imageFigure
                         && imageFigure.getBufferedImage() != null && !f.isSelectable());
+    }
+
+    private static boolean imageHasNoBorder(MainFrame frame) {
+        return frame.canvas.getDrawingView().getDrawing().getFiguresFrontToBack().stream()
+                .filter(f -> f instanceof org.jhotdraw.draw.ImageFigure)
+                .map(f -> f.get(org.jhotdraw.draw.AttributeKeys.STROKE_COLOR))
+                .allMatch(c -> c == null || c.getAlpha() == 0);
     }
 
     private static long slideCount(java.io.File file) throws java.io.IOException {

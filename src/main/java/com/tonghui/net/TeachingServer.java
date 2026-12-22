@@ -1,5 +1,6 @@
 package com.tonghui.net;
 
+import com.tonghui.canvas.OpJson;
 import com.tonghui.contract.ConnectionState;
 import com.tonghui.contract.Mode;
 import com.tonghui.contract.Operation;
@@ -49,6 +50,7 @@ final class TeachingServer {
     private long seq = 0;
     private Mode mode = Mode.TEACHER_ONLY;
     private volatile String questionId;
+    private volatile long questionDeadline;
     private int currentPage = 0;
     private int totalPages = 1;
     private AuthToken activeToken = null;
@@ -178,17 +180,26 @@ final class TeachingServer {
         if (op == null) {
             return;
         }
-        if ("QUESTION".equals(op.type())) return;
+        if ("QUESTION".equals(op.type()) || "QUESTION_END".equals(op.type())) return;
         if ("ANSWER".equals(op.type())) {
             String text = op.json();
-            if (questionId != null && questionId.equals(op.figureId())
-                    && text != null && !text.isBlank() && text.length() <= 60) {
-                hub.remoteOp(new Operation("ANSWER", op.figureId(), text.strip(), c.id, 0));
-            } else {
-                Message error = Message.of(MessageType.ERROR);
-                error.a = "题目已更新或答案无效，请重新提交";
-                writeLocked(c, error);
+            String rejection = null;
+            synchronized (lock) {
+                if (questionId == null || !questionId.equals(op.figureId())) {
+                    rejection = "题目已更新或已收回，请刷新后重试";
+                } else if (questionDeadline > 0 && System.currentTimeMillis() > questionDeadline) {
+                    rejection = "答题时间已到，不能再提交";
+                } else if (text == null || text.isBlank() || text.length() > 60) {
+                    rejection = "答案需为 1 至 60 字";
+                }
             }
+            if (rejection != null) {
+                Message error = Message.of(MessageType.ERROR);
+                error.a = rejection;
+                writeLocked(c, error);
+                return;
+            }
+            hub.remoteOp(new Operation("ANSWER", op.figureId(), text.strip(), c.id, 0));
             return;
         }
         long now = System.currentTimeMillis();
@@ -214,9 +225,35 @@ final class TeachingServer {
         if (op == null) {
             return;
         }
-        if ("QUESTION".equals(op.type())) questionId = op.figureId();
+        if ("QUESTION".equals(op.type())) {
+            long now = System.currentTimeMillis();
+            long deadline = questionDeadline(op.json());
+            if (deadline > 0) {
+                deadline = Math.max(now, Math.min(deadline, now + 3_600_000L));
+            }
+            synchronized (lock) {
+                questionId = op.figureId();
+                questionDeadline = deadline;
+            }
+        } else if ("QUESTION_END".equals(op.type())) {
+            synchronized (lock) {
+                if (questionId != null
+                        && (op.figureId() == null || questionId.equals(op.figureId()))) {
+                    questionId = null;
+                    questionDeadline = 0;
+                }
+            }
+        }
         Operation secured = new Operation(op.type(), op.figureId(), op.json(), "teacher", 0);
         publish(secured, null);
+    }
+
+    private static long questionDeadline(String json) {
+        try {
+            return OpJson.getLong(OpJson.decode(json), "deadline", 0);
+        } catch (RuntimeException invalid) {
+            return 0;
+        }
     }
 
     /**

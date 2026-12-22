@@ -38,13 +38,14 @@ final class RoomBar extends JPanel implements NetListener {
     });
     private final CanvasListener outgoing = this::send;
     private SocketNetService net;
-    private final JPanel teacherBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+    private final JPanel teacherBar = new JPanel(new GridLayout(2, 1, 0, 2));
     private final Map<String, String> names = new LinkedHashMap<>();
     final JButton grant = new JButton("点名授权");
     final JButton revoke = new JButton("收回");
     final JButton everyone = new JButton("全员可画");
     final JButton teacherOnly = new JButton("仅教师");
     final JSpinner seconds = new JSpinner(new SpinnerNumberModel(60, 1, 3600, 1));
+    final JSpinner questionSeconds = new JSpinner(new SpinnerNumberModel(60, 0, 3600, 10));
     private final List<String> ids = new ArrayList<>();
     private String pointed;
     private String selfId;
@@ -96,19 +97,40 @@ final class RoomBar extends JPanel implements NetListener {
         controls.add(leave);
         add(controls, BorderLayout.EAST);
         teacherBar.setOpaque(false);
-        teacherBar.add(teacherOnly);
-        teacherBar.add(everyone);
-        teacherBar.add(new JLabel("    点名时长"));
-        teacherBar.add(seconds);
-        teacherBar.add(new JLabel("秒"));
-        teacherBar.add(grant);
-        teacherBar.add(revoke);
-        teacherBar.add(questions.publish);
+        JPanel permissionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        permissionRow.setOpaque(false);
+        permissionRow.add(teacherOnly);
+        permissionRow.add(everyone);
+        permissionRow.add(new JLabel("点名时长"));
+        permissionRow.add(seconds);
+        permissionRow.add(new JLabel("秒"));
+        permissionRow.add(grant);
+        permissionRow.add(revoke);
+        teacherBar.add(permissionRow);
+        JPanel questionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+        questionRow.setOpaque(false);
+        questionRow.add(new JLabel("答题时长"));
+        questionRow.add(questionSeconds);
+        questionRow.add(new JLabel("秒（0 为不限时）"));
+        questionSeconds.setToolTipText("学生答题时长，0 表示不限时");
+        questionRow.add(questions.publish);
+        questionRow.add(questions.withdraw);
+        teacherBar.add(questionRow);
         teacherBar.setVisible(false);
         add(teacherBar, BorderLayout.SOUTH);
         grant.setEnabled(false);
         revoke.setEnabled(false);
         members.addActionListener(e -> refreshMemberActions());
+        questions.publish.addActionListener(e -> {
+            if (!hosting || !connected) return;
+            try {
+                questionSeconds.commitEdit();
+            } catch (java.text.ParseException invalid) {
+                JOptionPane.showMessageDialog(this, "答题时长为 0 至 3600 秒");
+                return;
+            }
+            questions.publish((Integer) questionSeconds.getValue());
+        });
         teacherOnly.addActionListener(e -> io.execute(() -> net.setAllCanDraw(false)));
         everyone.addActionListener(e -> io.execute(() -> net.setAllCanDraw(true)));
         revoke.addActionListener(e -> {

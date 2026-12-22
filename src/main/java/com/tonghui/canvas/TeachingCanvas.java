@@ -275,21 +275,19 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         showPage(pages.size() - 1);
     }
 
-    public String publishQuestion(File file) throws IOException {
+    public String addQuestionImage(File file) throws IOException {
         requireEditable();
         TeachingImage image = new TeachingImage();
         image.loadImage(file);
         BufferedImage data = image.getBufferedImage();
         if (data == null) throw new IOException("无法读取题目图片");
-        double scale = Math.min(800.0 / data.getWidth(), 660.0 / data.getHeight());
+        double scale = Math.min(1100.0 / data.getWidth(), 620.0 / data.getHeight());
         double w = data.getWidth() * scale, h = data.getHeight() * scale;
-        image.setBounds(new Point2D.Double(420 - w / 2, 360 - h / 2),
-                new Point2D.Double(420 + w / 2, 360 + h / 2));
+        double x = (PAGE_WIDTH - w) / 2, y = (PAGE_HEIGHT - h) / 2;
+        image.setBounds(new Point2D.Double(x, y), new Point2D.Double(x + w, y + h));
         pinQuestion(image);
-        newPage();
         String id = addFigure(image, currentPageIndex);
         view.clearSelection();
-        emit("QUESTION", id, Map.of("page", currentPageIndex));
         return id;
     }
 
@@ -1023,7 +1021,8 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     }
 
     private Tool imageTool() {
-        ImageTool tool = new ImageTool(new TeachingImage());
+        ImageTool tool = new ImageTool(new TeachingImage(),
+                Map.of(AttributeKeys.STROKE_COLOR, TRANSPARENT_STROKE));
         tool.setToolDoneAfterCreation(true);
         return tool;
     }
@@ -1153,7 +1152,8 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         DefaultDrawing drawing = ensurePage(page);
         String id = UUID.randomUUID().toString();
         editor.applyDefaultAttributesTo(figure);
-        if (figure instanceof TeachingText && !textBorderVisible) {
+        if (figure instanceof TeachingImage
+                || (figure instanceof TeachingText && !textBorderVisible)) {
             figure.set(AttributeKeys.STROKE_COLOR, TRANSPARENT_STROKE);
         }
         applyCjkFont(figure);
