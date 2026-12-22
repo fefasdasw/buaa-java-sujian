@@ -15,7 +15,7 @@ import java.util.Locale;
 final class MainFrame extends JFrame {
     final TeachingCanvas canvas = new TeachingCanvas();
     final JLabel mode;
-    final JCheckBox showLayers = new JCheckBox("图层", true);
+    final JCheckBox showLayers = new JCheckBox("图层", false);
     final JButton createClass = new JButton("创建课堂");
     final JButton joinClass = new JButton("加入课堂");
     final RoomBar room = new RoomBar(this);
@@ -28,6 +28,7 @@ final class MainFrame extends JFrame {
         mode = Workspace.arrange(canvas);
         add(canvas);
         add(room, BorderLayout.NORTH);
+        add(room.questions, BorderLayout.EAST);
         setJMenuBar(buildMenu());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
@@ -88,6 +89,8 @@ final class MainFrame extends JFrame {
             canvas.revalidate();
             canvas.repaint();
         });
+        ((BorderLayout) canvas.getLayout()).getLayoutComponent(BorderLayout.EAST)
+                .setVisible(showLayers.isSelected());
         bar.add(showLayers);
         bar.add(Box.createHorizontalStrut(12));
         Workspace.command(joinClass, false);

@@ -153,7 +153,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private boolean suppressOps;
     private boolean syncScheduled;
     private boolean manualZoom;
-    private boolean textBorderVisible = true;
+    private boolean textBorderVisible = false;
     private File currentFile;
     private JToggleButton textBorderToggle;
 
@@ -881,7 +881,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         bar.add(toolButton("椭圆", () -> setTool(creationTool(new TeachingEllipse()))));
         bar.add(toolButton("直线", () -> setTool(creationTool(new TeachingLine()))));
         bar.add(toolButton("文本", () -> setTool(textTool())));
-        textBorderToggle = new JToggleButton("文字框", true);
+        textBorderToggle = new JToggleButton("文字框", false);
         textBorderToggle.setToolTipText("取消选中后只显示文字，不显示文字框");
         textBorderToggle.addActionListener(
                 e -> setTextBorderVisible(textBorderToggle.isSelected()));
@@ -1150,6 +1150,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         DefaultDrawing drawing = ensurePage(page);
         String id = UUID.randomUUID().toString();
         editor.applyDefaultAttributesTo(figure);
+        if (figure instanceof TeachingText && !textBorderVisible) {
+            figure.set(AttributeKeys.STROKE_COLOR, TRANSPARENT_STROKE);
+        }
         applyCjkFont(figure);
         withSuppress(() -> addWithUndo(drawing, figure));
         registerFigure(id, figure, page);

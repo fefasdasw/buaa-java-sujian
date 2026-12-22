@@ -56,6 +56,10 @@ public final class RoomTest {
             await("host address", () -> w[0].room.addresses.isVisible()
                     && (ips.isEmpty() ? "未检测到局域网 IP" : "IP  " + ips.get(0))
                     .equals(w[0].room.addresses.getSelectedItem()));
+            SwingUtilities.invokeAndWait(() -> {
+                if (!w[0].room.grant.isEnabled() || !w[0].room.revoke.isEnabled())
+                    throw new AssertionError("point actions should be available while hosting");
+            });
             System.out.println("Host IP candidates: " + ips);
             SwingUtilities.invokeAndWait(() -> {
                 w[0].canvas.addRectangle(5, 5, 60, 60);
@@ -67,10 +71,12 @@ public final class RoomTest {
             SwingUtilities.invokeAndWait(() -> {
                 var c = w[0].canvas;
                 var side = ((java.awt.BorderLayout) c.getLayout()).getLayoutComponent(java.awt.BorderLayout.EAST);
+                if (side.isVisible() || w[0].showLayers.isSelected())
+                    throw new AssertionError("layers should start closed");
                 w[0].showLayers.doClick();
-                if (side.isVisible()) throw new AssertionError("collapse layers");
+                if (!side.isVisible()) throw new AssertionError("show layers");
                 w[0].showLayers.doClick();
-                if (!side.isVisible()) throw new AssertionError("restore layers");
+                if (side.isVisible()) throw new AssertionError("hide layers again");
             });
             SwingUtilities.invokeAndWait(() -> w[2].room.start(false, "乙", "127.0.0.1", port));
             await("members", () -> w[0].room.online() == 3 && w[1].room.online() == 3
@@ -85,7 +91,9 @@ public final class RoomTest {
                     throw new AssertionError(e);
                 }
             });
-            await("question", () -> w[1].room.questions.submit.isEnabled()
+            await("question", () -> w[0].room.questions.isVisible()
+                    && w[1].room.questions.isVisible() && w[2].room.questions.isVisible()
+                    && w[1].room.questions.submit.isEnabled()
                     && w[2].canvas.currentPage() == 1 && !w[1].canvas.isEditable());
             SwingUtilities.invokeAndWait(() -> {
                 w[1].room.questions.answer.setText("第一次");
@@ -93,22 +101,35 @@ public final class RoomTest {
                 w[2].room.questions.answer.setText("第二位同学");
                 w[2].room.questions.submit.doClick();
             });
-            await("answers", () -> count(w[0]) == 3 && count(w[2]) == 3);
+            await("answers", () -> {
+                String teacher = w[0].room.questions.conversation.getText();
+                return teacher.contains("第一次") && teacher.contains("第二位同学")
+                        && w[1].room.questions.conversation.getText().contains("我：第一次")
+                        && w[2].room.questions.conversation.getText().contains("我：第二位同学");
+            });
+            SwingUtilities.invokeAndWait(() -> {
+                String first = w[1].room.questions.conversation.getText();
+                String second = w[2].room.questions.conversation.getText();
+                if (first.contains("第二位同学") || second.contains("第一次"))
+                    throw new AssertionError("students can see each other's answers");
+            });
             SwingUtilities.invokeAndWait(() -> {
                 w[1].room.questions.answer.setText("修改后");
                 w[1].room.questions.submit.doClick();
             });
-            await("revision", () -> revised(w[2]));
+            await("revision", () -> w[0].room.questions.conversation.getText().contains("修改后"));
+            SwingUtilities.invokeAndWait(() -> {
+                if (w[2].room.questions.conversation.getText().contains("修改后"))
+                    throw new AssertionError("updated answer leaked to another student");
+            });
             var presentation = java.io.File.createTempFile("question", ".pptx");
             presentation.deleteOnExit();
             SwingUtilities.invokeAndWait(() -> {
                 try {
                     w[0].saveTo(presentation);
-                    if (!revised(w[0]) || w[0].canvas.getDrawingView().getDrawing()
-                            .getFiguresFrontToBack().stream().noneMatch(f ->
-                                    f instanceof org.jhotdraw.draw.ImageFigure imageFigure
-                                            && imageFigure.getBufferedImage() != null && !f.isSelectable())) {
-                        throw new AssertionError("missing answer or question image");
+                    if (!hasQuestionImage(w[0])
+                            || w[0].canvas.getDrawingView().getDrawing().getChildCount() != 1) {
+                        throw new AssertionError("missing question image");
                     }
                     if (slideCount(presentation) != w[0].canvas.pageCount())
                         throw new AssertionError("wrong exported slide count");
@@ -121,7 +142,10 @@ public final class RoomTest {
             BooleanSupplier locked = () -> !w[1].canvas.isEditable() && !w[2].canvas.isEditable()
                     && !w[3].canvas.isEditable() && w[0].canvas.isEditable();
             await("default read only", () -> teacher.online() == 4 && w[3].room.online() == 4
-                    && revised(w[3]) && locked.getAsBoolean());
+                    && w[3].room.questions.isVisible()
+                    && w[3].room.questions.submit.isEnabled()
+                    && !w[3].room.questions.conversation.getText().contains("修改后")
+                    && locked.getAsBoolean());
             SwingUtilities.invokeAndWait(() -> {
                 teacher.members.setSelectedIndex(1);
                 teacher.grant.doClick();
@@ -129,7 +153,7 @@ public final class RoomTest {
             await("grant", () -> w[1].canvas.isEditable() && !w[2].canvas.isEditable()
                     && !w[3].canvas.isEditable() && teacher.revoke.isEnabled());
             SwingUtilities.invokeAndWait(() -> w[1].canvas.addEllipse(10, 10, 80, 80));
-            await("broadcast", () -> count(w[0]) == 4 && count(w[2]) == 4);
+            await("broadcast", () -> count(w[0]) == 2 && count(w[2]) == 2);
             SwingUtilities.invokeAndWait(teacher.revoke::doClick);
             await("revoke", locked);
             SwingUtilities.invokeAndWait(() -> {
@@ -138,7 +162,7 @@ public final class RoomTest {
                 teacher.grant.doClick();
             });
             await("same nickname", () -> w[3].canvas.isEditable() && !w[1].canvas.isEditable());
-            await("expiry", () -> locked.getAsBoolean() && !teacher.revoke.isEnabled());
+            await("expiry", locked);
             SwingUtilities.invokeAndWait(teacher.everyone::doClick);
             await("everyone", () -> w[1].canvas.isEditable() && w[2].canvas.isEditable()
                     && w[3].canvas.isEditable());
@@ -165,7 +189,7 @@ public final class RoomTest {
                     }
                     w[0].canvas.gotoPage(1);
                 });
-                await("question restored", () -> count(w[1]) == 4 && count(w[2]) == 4);
+                await("question restored", () -> count(w[1]) == 1 && count(w[2]) == 1);
                 System.out.println("PASS: PPTX export, follow, annotations, page isolation");
             }
             SwingUtilities.invokeAndWait(teacher.teacherOnly::doClick);
@@ -173,8 +197,10 @@ public final class RoomTest {
             SwingUtilities.invokeAndWait(w[3].room::disconnect);
             SwingUtilities.invokeAndWait(w[1].room::disconnect);
             await("leave", () -> w[0].room.online() == 2 && w[2].room.online() == 2);
+            int beforeIsolation = count(w[2]);
             SwingUtilities.invokeAndWait(() -> w[0].canvas.addLine(0, 0, 30, 30));
-            await("isolation", () -> count(w[1]) == 4 && count(w[2]) == 5);
+            await("isolation", () -> count(w[1]) == beforeIsolation
+                    && count(w[2]) == beforeIsolation + 1);
             SwingUtilities.invokeAndWait(w[0].room::disconnect);
             await("disconnect", () -> w[2].room.online() == 0 && w[2].canvas.isEditable());
             System.out.println("PASS: image, read-only answers, revision, replay, grant, revoke, expiry, all, disconnect");
@@ -185,10 +211,10 @@ public final class RoomTest {
         }
     }
 
-    private static boolean revised(MainFrame frame) {
-        return count(frame) == 3 && frame.canvas.getDrawingView().getDrawing().getFiguresFrontToBack()
-                .stream().anyMatch(f -> f instanceof org.jhotdraw.draw.TextHolderFigure t
-                        && t.getText().endsWith("修改后"));
+    private static boolean hasQuestionImage(MainFrame frame) {
+        return frame.canvas.getDrawingView().getDrawing().getFiguresFrontToBack().stream()
+                .anyMatch(f -> f instanceof org.jhotdraw.draw.ImageFigure imageFigure
+                        && imageFigure.getBufferedImage() != null && !f.isSelectable());
     }
 
     private static long slideCount(java.io.File file) throws java.io.IOException {

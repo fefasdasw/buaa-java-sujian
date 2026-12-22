@@ -248,6 +248,8 @@ public final class CanvasSmokeTest {
         canvas.addText("旧内容", 200, 160);
         DefaultDrawingView view = canvas.getDrawingView();
         TeachingText figure = (TeachingText) view.getDrawing().getFiguresFrontToBack().get(0);
+        check(figure.get(AttributeKeys.STROKE_COLOR).getAlpha() == 0,
+                "文本默认不显示文字框");
         view.clearSelection();
         view.addToSelection(figure);
 

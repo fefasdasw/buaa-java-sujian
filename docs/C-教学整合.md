@@ -32,7 +32,7 @@ java -cp $cp com.tonghui.ui.RoomTest out/课堂验收.pptx
 | --- | --- |
 | ui.TonghuiApp、MainFrame、Workspace | 启动、菜单、图层显隐和工具栏。Workspace 依赖画布的 BorderLayout；调整画布布局后重跑小窗口测试。 |
 | ui.RoomBar | 接入 B 的 SocketNetService，串行发送，网络回调切回 Swing EDT。课堂窗口使用自己的转发监听，不能再重复接 CanvasNetBridge。 |
-| ui.QuestionPanel | 教师发布 QUESTION，学生按题号提交 ANSWER。教师按连接编号更新便签，前六张与题目同页，更多答案续页。 |
+| ui.QuestionPanel | 教师发布 QUESTION 后显示右侧聊天栏，学生按题号提交 ANSWER；教师看到全部回答，学生只看到自己的消息。 |
 | net.TeachingServer、TeachingClient | 普通绘制需校验权限。文字答案只送教师处理，不赋予画布编辑权限。联调时同时更新两端。 |
 | ui.SlideImport、FileImport、OfficeConvertWorker | 转换在后台线程执行。PDF 直接由 PDFBox 渲染；Word 和 PowerPoint 复用启动时后台预热的常驻 Office 进程，失败时切换 WPS。 |
 | canvas.TeachingCanvas、PageLayers | 每页独立 Drawing，固定题图和课件背景，将全部页面导出为静态 PPTX/PDF/Word，或输出当前页 PNG。教师页码变化通过 sendPage 同步。 |

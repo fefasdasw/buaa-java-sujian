@@ -99,13 +99,27 @@ final class RoomBar extends JPanel implements NetListener {
         add(teacherBar, BorderLayout.SOUTH);
         grant.setEnabled(false);
         revoke.setEnabled(false);
-        members.addActionListener(e -> grant.setEnabled(hosting && members.getSelectedIndex() > 0));
+        members.addActionListener(e -> refreshMemberActions());
         teacherOnly.addActionListener(e -> io.execute(() -> net.setAllCanDraw(false)));
         everyone.addActionListener(e -> io.execute(() -> net.setAllCanDraw(true)));
-        revoke.addActionListener(e -> recall());
+        revoke.addActionListener(e -> {
+            if (!hosting || !connected) return;
+            if (pointed == null) {
+                JOptionPane.showMessageDialog(this, "当前没有已点名授权可以收回。",
+                        "收回", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            recall();
+        });
         grant.addActionListener(e -> {
             String id = selectedId();
-            if (id == null) return;
+            if (id == null && !ids.isEmpty()) id = ids.get(0);
+            if (id == null) {
+                JOptionPane.showMessageDialog(this,
+                        "当前没有在线学生。请先让学生在另一台设备或窗口加入课堂。",
+                        "点名授权", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
             try {
                 seconds.commitEdit();
             } catch (java.text.ParseException invalid) {
@@ -113,7 +127,8 @@ final class RoomBar extends JPanel implements NetListener {
                 return;
             }
             long ttl = (Integer) seconds.getValue() * 1000L;
-            io.execute(() -> net.sendAuth(id, ttl));
+            String studentId = id;
+            io.execute(() -> net.sendAuth(studentId, ttl));
         });
         leave.addActionListener(e -> {
             if (confirmLeave()) disconnect();
@@ -243,6 +258,10 @@ final class RoomBar extends JPanel implements NetListener {
                 members.addItem(id + "  " + person.substring(0, start));
             }
             members.setSelectedIndex(ids.indexOf(selected) + 1);
+            if (selectedId() == null && !ids.isEmpty()) {
+                members.setSelectedIndex(1);
+            }
+            refreshMemberActions();
             if (hosting && pointed != null && !ids.contains(pointed)) recall();
         });
     }
@@ -267,7 +286,6 @@ final class RoomBar extends JPanel implements NetListener {
                     footer.revalidate();
                     if (!hosting) {
                         remove(teacherBar);
-                        add(questions, BorderLayout.SOUTH);
                         revalidate();
                     }
                     if (hosting) {
@@ -323,7 +341,13 @@ final class RoomBar extends JPanel implements NetListener {
         permission.setVisible(true);
         permission.setBackground(new Color(draw ? 0x006B62 : 0x72521B));
         permission.setForeground(Color.WHITE);
-        revoke.setEnabled(pointed != null);
+        refreshMemberActions();
+    }
+
+    private void refreshMemberActions() {
+        boolean active = hosting && connected;
+        grant.setEnabled(active);
+        revoke.setEnabled(active);
     }
 
     @Override public void onSelfIdentity(String id, String role) {
@@ -377,10 +401,11 @@ final class RoomBar extends JPanel implements NetListener {
         for (Component control : navigation) control.setVisible(true);
         jump.setVisible(false);
         importSlides.setVisible(false);
-        questions.setVisible(false);
-        remove(questions);
+        questions.hidePanel();
         countdown.stop();
         teacherBar.setVisible(false);
+        grant.setEnabled(false);
+        revoke.setEnabled(false);
         frame.mode.setText("本地白板");
         frame.canvas.removeListener(outgoing);
         io.execute(net::leave);
