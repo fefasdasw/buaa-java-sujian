@@ -71,6 +71,9 @@ public final class WorkspaceTest {
                 if (scroll.getViewport().getHeight() < scroll.getViewport().getView().getPreferredSize().height)
                     throw new AssertionError("clipped toolbar");
                 JScrollPane canvasScroll = canvasScrollPane(frame.canvas, frame.canvas.getDrawingView());
+                if (!Color.WHITE.equals(frame.canvas.getDrawingView().getBackground())
+                        || !Color.WHITE.equals(canvasScroll.getViewport().getBackground()))
+                    throw new AssertionError("canvas background must be white");
                 double initialScale = frame.canvas.getDrawingView().getScaleFactor();
                 Point anchorViewPoint = SwingUtilities.convertPoint(
                         canvasScroll, new Point(100, 100), frame.canvas.getDrawingView());

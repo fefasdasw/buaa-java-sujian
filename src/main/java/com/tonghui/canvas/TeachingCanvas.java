@@ -162,6 +162,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
         view.setDrawingDoubleBuffered(false);
         view.setHandleDetailLevel(0);
+        view.setBackground(Color.WHITE);
         editor.add(view);
         editor.setActiveView(view);
         installKeyBindings();
@@ -179,6 +180,8 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         add(buildToolBar(), BorderLayout.NORTH);
         scrollPane = new JScrollPane(view);
         scrollPane.setBorder(null);
+        scrollPane.setBackground(Color.WHITE);
+        scrollPane.getViewport().setBackground(Color.WHITE);
         scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         scrollPane.setPreferredSize(new Dimension(1000, 640));
