@@ -81,6 +81,14 @@ public final class RoomTest {
             SwingUtilities.invokeAndWait(() -> w[2].room.start(false, "乙", "127.0.0.1", port));
             await("members", () -> w[0].room.online() == 3 && w[1].room.online() == 3
                     && w[2].room.online() == 3 && count(w[2]) == 1);
+            SwingUtilities.invokeAndWait(() -> {
+                if (!"甲".equals(w[0].room.members.getItemAt(1).toString())
+                        || !"乙".equals(w[0].room.members.getItemAt(2).toString()))
+                    throw new AssertionError("member list should show nicknames");
+                if (!w[1].room.state.getText().startsWith("甲")
+                        || w[1].room.state.getText().matches(".*S[0-9]+.*"))
+                    throw new AssertionError("student state should show nickname");
+            });
             var image = java.io.File.createTempFile("question", ".png");
             image.deleteOnExit();
             javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(120, 60, 1), "png", image);
@@ -103,7 +111,7 @@ public final class RoomTest {
             });
             await("answers", () -> {
                 String teacher = w[0].room.questions.conversation.getText();
-                return teacher.contains("第一次") && teacher.contains("第二位同学")
+                return teacher.contains("甲：第一次") && teacher.contains("乙：第二位同学")
                         && w[1].room.questions.conversation.getText().contains("我：第一次")
                         && w[2].room.questions.conversation.getText().contains("我：第二位同学");
             });
@@ -117,7 +125,7 @@ public final class RoomTest {
                 w[1].room.questions.answer.setText("修改后");
                 w[1].room.questions.submit.doClick();
             });
-            await("revision", () -> w[0].room.questions.conversation.getText().contains("修改后"));
+            await("revision", () -> w[0].room.questions.conversation.getText().contains("甲：修改后"));
             SwingUtilities.invokeAndWait(() -> {
                 if (w[2].room.questions.conversation.getText().contains("修改后"))
                     throw new AssertionError("updated answer leaked to another student");
@@ -147,11 +155,18 @@ public final class RoomTest {
                     && !w[3].room.questions.conversation.getText().contains("修改后")
                     && locked.getAsBoolean());
             SwingUtilities.invokeAndWait(() -> {
+                if (!"甲".equals(teacher.members.getItemAt(3).toString())
+                        || !w[3].room.state.getText().startsWith("甲")
+                        || teacher.members.getItemAt(1).toString().matches("S[0-9]+.*"))
+                    throw new AssertionError("duplicate nicknames should stay as nicknames");
+            });
+            SwingUtilities.invokeAndWait(() -> {
                 teacher.members.setSelectedIndex(1);
                 teacher.grant.doClick();
             });
             await("grant", () -> w[1].canvas.isEditable() && !w[2].canvas.isEditable()
-                    && !w[3].canvas.isEditable() && teacher.revoke.isEnabled());
+                    && !w[3].canvas.isEditable() && teacher.revoke.isEnabled()
+                    && teacher.permission.getText().startsWith("已点名 甲 "));
             SwingUtilities.invokeAndWait(() -> w[1].canvas.addEllipse(10, 10, 80, 80));
             await("broadcast", () -> count(w[0]) == 2 && count(w[2]) == 2);
             SwingUtilities.invokeAndWait(teacher.revoke::doClick);
@@ -159,6 +174,8 @@ public final class RoomTest {
             SwingUtilities.invokeAndWait(() -> {
                 teacher.seconds.setValue(1);
                 teacher.members.setSelectedIndex(3);
+                if (!"S3".equals(teacher.selectedId()))
+                    throw new AssertionError("wrong selected student: " + teacher.selectedId());
                 teacher.grant.doClick();
             });
             await("same nickname", () -> w[3].canvas.isEditable() && !w[1].canvas.isEditable());

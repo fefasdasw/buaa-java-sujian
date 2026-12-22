@@ -10,9 +10,11 @@ import java.awt.*;
 import java.io.File;
 import java.io.IOException;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 final class QuestionPanel extends JPanel {
     private final TeachingCanvas canvas;
+    private final Function<String, String> displayName;
     private final JLabel header = new JLabel("课堂答题");
     private final JLabel hint = new JLabel("等待教师出题");
     private final JButton back = new JButton("返回题目");
@@ -25,9 +27,11 @@ final class QuestionPanel extends JPanel {
     private int page = -1;
     private int answers;
 
-    QuestionPanel(TeachingCanvas canvas, Consumer<Operation> send) {
+    QuestionPanel(TeachingCanvas canvas, Consumer<Operation> send,
+                  Function<String, String> displayName) {
         super(new BorderLayout(0, 8));
         this.canvas = canvas;
+        this.displayName = displayName;
         setPreferredSize(new Dimension(320, 0));
         setBackground(new Color(0xF7FAFA));
         setBorder(BorderFactory.createCompoundBorder(
@@ -143,7 +147,7 @@ final class QuestionPanel extends JPanel {
         if (!teacher || question == null || !question.equals(op.figureId())) return true;
         answers++;
         if (answers == 1) conversation.setText("");
-        appendLine(op.author() + "：" + op.json());
+        appendLine(displayName.apply(op.author()) + "：" + op.json());
         hint.setText("已收到 " + answers + " 条回答 · 仅老师可见");
         publish.setText("再出题… (" + answers + " 条)");
         return true;

@@ -7,22 +7,30 @@ import java.awt.*;
 import java.net.*;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class RoomBar extends JPanel implements NetListener {
+    record MemberItem(String id, String name) {
+        @Override public String toString() {
+            return name;
+        }
+    }
+
     private final MainFrame frame;
     final QuestionPanel questions;
     final JButton importSlides = new JButton("导入文件…");
     final JButton jump = new JButton("跳转…");
     private final List<Component> navigation = new ArrayList<>();
-    private final JLabel state = new JLabel();
+    final JLabel state = new JLabel();
     final JLabel permission = new JLabel("", SwingConstants.CENTER);
     private final JButton leave = new JButton();
     final JComboBox<String> addresses = new JComboBox<>();
     private List<String> hostIps = List.of();
-    final JComboBox<String> members = new JComboBox<>();
+    final JComboBox<MemberItem> members = new JComboBox<>();
     private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "room-io");
         t.setDaemon(true);
@@ -31,6 +39,7 @@ final class RoomBar extends JPanel implements NetListener {
     private final CanvasListener outgoing = this::send;
     private SocketNetService net;
     private final JPanel teacherBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
+    private final Map<String, String> names = new LinkedHashMap<>();
     final JButton grant = new JButton("点名授权");
     final JButton revoke = new JButton("收回");
     final JButton everyone = new JButton("全员可画");
@@ -50,7 +59,7 @@ final class RoomBar extends JPanel implements NetListener {
     RoomBar(MainFrame frame) {
         super(new BorderLayout(10, 0));
         this.frame = frame;
-        questions = new QuestionPanel(frame.canvas, this::send);
+        questions = new QuestionPanel(frame.canvas, this::send, this::displayName);
         frame.canvas.addPropertyChangeListener("currentPage", e -> {
             if (connected && hosting) {
                 int current = frame.canvas.currentPage(), total = frame.canvas.pageCount();
@@ -206,7 +215,7 @@ final class RoomBar extends JPanel implements NetListener {
 
     void start(boolean host, String user, String ip, int port) {
         hosting = host;
-        name = host ? "教师" : "学生 " + user;
+        name = host ? "教师" : user;
         address = host ? "端口 " + port : ip + ":" + port;
         net = new SocketNetService(user, host ? "TEACHER" : "STUDENT");
         net.addListener(this);
@@ -246,16 +255,21 @@ final class RoomBar extends JPanel implements NetListener {
             String selected = selectedId();
             members.removeAllItems();
             ids.clear();
-            // B sends the teacher first, then "nickname(S1,学生)".
-            members.addItem("在线学生  ·  " + Math.max(0, people.size() - 1) + " 人");
+            names.clear();
+            // B sends the teacher first, then "nickname(internalId,role)".
+            members.addItem(new MemberItem(null,
+                    "在线学生  ·  " + Math.max(0, people.size() - 1) + " 人"));
             for (int i = 1; i < people.size(); i++) {
                 String person = people.get(i);
                 int start = person.lastIndexOf('(');
                 int end = person.lastIndexOf(',');
                 if (start < 0 || end <= start) continue;
                 String id = person.substring(start + 1, end);
+                String nickname = person.substring(0, start).trim();
+                if (nickname.isEmpty()) nickname = "学生";
                 ids.add(id);
-                members.addItem(id + "  " + person.substring(0, start));
+                names.put(id, nickname);
+                members.addItem(new MemberItem(id, nickname));
             }
             members.setSelectedIndex(ids.indexOf(selected) + 1);
             if (selectedId() == null && !ids.isEmpty()) {
@@ -308,7 +322,7 @@ final class RoomBar extends JPanel implements NetListener {
 
     int online() { return connected ? ids.size() + 1 : 0; }
 
-    private String selectedId() {
+    String selectedId() {
         int index = members.getSelectedIndex() - 1;
         return index < 0 || index >= ids.size() ? null : ids.get(index);
     }
@@ -333,9 +347,10 @@ final class RoomBar extends JPanel implements NetListener {
         String label = hosting ? policy : (draw ? "可绘制" : "只读");
         if (pointed != null && (hosting || pointed.equals(selfId))) {
             long left = Math.max(0, expires - System.currentTimeMillis() + 999) / 1000;
-            label = (hosting ? "已点名 " + pointed : draw ? "可绘制" : "只读") + "  " + left + " 秒";
+            label = (hosting ? "已点名 " + displayName(pointed) : draw ? "可绘制" : "只读")
+                    + "  " + left + " 秒";
         }
-        state.setText(name + (hosting ? "" : "  " + selfId) + "    " + address);
+        state.setText(name + "    " + address);
         state.setToolTipText(state.getText());
         permission.setText(label);
         permission.setVisible(true);
@@ -348,6 +363,10 @@ final class RoomBar extends JPanel implements NetListener {
         boolean active = hosting && connected;
         grant.setEnabled(active);
         revoke.setEnabled(active);
+    }
+
+    private String displayName(String id) {
+        return names.getOrDefault(id, "学生");
     }
 
     @Override public void onSelfIdentity(String id, String role) {
