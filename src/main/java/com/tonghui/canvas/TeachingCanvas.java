@@ -27,6 +27,7 @@ import java.nio.file.StandardCopyOption;
 import org.jhotdraw.draw.tool.CreationTool;
 import org.jhotdraw.draw.tool.ImageTool;
 import org.jhotdraw.draw.tool.Tool;
+import org.jhotdraw.geom.BezierPath;
 import org.jhotdraw.undo.UndoRedoManager;
 
 import javax.imageio.ImageIO;
@@ -63,24 +64,21 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
+import java.awt.Point;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import java.awt.event.MouseWheelListener;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -154,6 +152,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private boolean refreshingLayers;
     private boolean suppressOps;
     private boolean syncScheduled;
+    private boolean manualZoom;
     private boolean textBorderVisible = true;
     private File currentFile;
     private JToggleButton textBorderToggle;
@@ -180,9 +179,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         add(buildToolBar(), BorderLayout.NORTH);
         scrollPane = new JScrollPane(view);
         scrollPane.setBorder(null);
-        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-        scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_NEVER);
+        scrollPane.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         scrollPane.setPreferredSize(new Dimension(1000, 640));
+        installWheelZoom();
         scrollPane.getViewport().addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
@@ -194,7 +194,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
         JPanel status = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
         status.add(pageLabel);
-        status.add(new JLabel("文本：双击编辑，或选中后再单击一次"));
+        status.add(new JLabel("鼠标滚轮缩放 · 文本：双击编辑，或选中后再单击一次"));
         add(status, BorderLayout.SOUTH);
 
         createPage();
@@ -292,8 +292,12 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
     public void appendSlides(List<byte[]> slides) {
         requireEditable();
-        int first = pages.size();
-        for (byte[] bytes : slides) {
+        if (slides == null || slides.isEmpty()) return;
+        int last = pages.size() - 1;
+        boolean reuseBlank = last >= 0 && pages.get(last).getChildCount() == 0;
+        int first = reuseBlank ? last : pages.size();
+        for (int index = 0; index < slides.size(); index++) {
+            byte[] bytes = slides.get(index);
             TeachingImage image = new TeachingImage();
             image.setImageData(bytes);
             BufferedImage data = image.getBufferedImage();
@@ -302,10 +306,16 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             double dy = (PAGE_HEIGHT - data.getHeight() * scale) / 2;
             image.setBounds(new Point2D.Double(dx, dy), new Point2D.Double(PAGE_WIDTH - dx, PAGE_HEIGHT - dy));
             pinQuestion(image);
-            createPage();
-            addFigure(image, pages.size() - 1);
+            int page;
+            if (index == 0 && reuseBlank) {
+                page = last;
+            } else {
+                createPage();
+                page = pages.size() - 1;
+            }
+            addFigure(image, page);
         }
-        if (!slides.isEmpty()) gotoPage(first);
+        gotoPage(first);
     }
 
     public void followPage(int page) {
@@ -397,30 +407,24 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     @Override
     public void save(File f) {
         if (f == null) {
-            throw new IllegalArgumentException("工程文件不能为空");
+            throw new IllegalArgumentException("导出文件不能为空");
+        }
+        ExportFormat format = ExportFormat.from(f);
+        if (format == ExportFormat.PNG) {
+            exportPng(f);
+            currentFile = f;
+            return;
         }
         try {
-            CanvasProject project = new CanvasProject(
-                    new ArrayList<>(pages),
-                    currentPageIndex,
-                    new HashMap<>(figuresById),
-                    new HashMap<>(pageByFigureId));
-            project.layers = new ArrayList<>();
-            for (int i = 0; i < pages.size(); i++) {
-                project.layers.add(layers.get(i).snapshot(pages.get(i).getFiguresFrontToBack()));
+            List<BufferedImage> renderedPages = new ArrayList<>(pages.size());
+            for (DefaultDrawing page : pages) {
+                renderedPages.add(renderPage(page));
             }
-            // Undo edits reference the live editor; only persist document state.
-            var drawing = currentDrawing();
-            drawing.removeUndoableEditListener(undoManager);
-            try {
-                writeComplete(f, tmp -> {
-                    try (ObjectOutputStream out = new ObjectOutputStream(
-                            new BufferedOutputStream(new FileOutputStream(tmp)))) {
-                        out.writeObject(project);
-                    }
-                });
-            } finally {
-                drawing.addUndoableEditListener(undoManager);
+            switch (format) {
+                case PPTX -> writeComplete(f, tmp -> PptxExporter.write(tmp, renderedPages));
+                case PDF -> writeComplete(f, tmp -> PdfExporter.write(tmp, renderedPages));
+                case DOCX -> writeComplete(f, tmp -> DocxExporter.write(tmp, renderedPages));
+                default -> throw new IllegalArgumentException("不支持的导出格式");
             }
             currentFile = f;
         } catch (IOException e) {
@@ -434,24 +438,30 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             throw new IllegalArgumentException("导出文件不能为空");
         }
         try {
-            BufferedImage page = new BufferedImage((int) PAGE_WIDTH, (int) PAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
-            var g = page.createGraphics();
-            try {
-                g.setColor(Color.WHITE);
-                g.fillRect(0, 0, page.getWidth(), page.getHeight());
-                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g.setClip(0, 0, page.getWidth(), page.getHeight());
-                currentDrawing().draw(g);
-            } finally {
-                g.dispose();
-            }
+            BufferedImage page = renderPage(currentDrawing());
             writeComplete(f, tmp -> {
                 if (!ImageIO.write(page, "png", tmp)) throw new IOException("PNG 编码失败");
             });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    private static BufferedImage renderPage(DefaultDrawing drawing) {
+        BufferedImage page = new BufferedImage(
+                (int) PAGE_WIDTH, (int) PAGE_HEIGHT, BufferedImage.TYPE_INT_RGB);
+        var g = page.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, page.getWidth(), page.getHeight());
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.setClip(0, 0, page.getWidth(), page.getHeight());
+            drawing.draw(g);
+        } finally {
+            g.dispose();
+        }
+        return page;
     }
 
     @FunctionalInterface
@@ -627,57 +637,6 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
     public DefaultDrawingView getDrawingView() {
         return view;
-    }
-
-    public void load(File f) throws IOException {
-        if (f == null || !f.isFile()) {
-            throw new IOException("工程文件不存在: " + f);
-        }
-        CanvasProject project;
-        try (ObjectInputStream in = new ObjectInputStream(
-                new BufferedInputStream(new FileInputStream(f)))) {
-            Object object = in.readObject();
-            if (!(object instanceof CanvasProject p)) {
-                throw new IOException("不是有效的同绘课堂工程文件");
-            }
-            project = p;
-        } catch (ClassNotFoundException e) {
-            throw new IOException("工程文件包含未知类型", e);
-        }
-
-        if (project.pages == null || project.pages.isEmpty()) {
-            throw new IOException("工程文件没有页面");
-        }
-
-        pages.clear();
-        pages.addAll(project.pages);
-        layers.clear();
-        for (int i = 0; i < pages.size(); i++) {
-            layers.add(project.layers == null ? new PageLayers() : project.layers.get(i));
-        }
-        figuresById.clear();
-        figuresById.putAll(project.figuresById);
-        pageByFigureId.clear();
-        pageByFigureId.putAll(project.pageByFigureId);
-        idsByFigure.clear();
-        states.clear();
-
-        for (Map.Entry<String, Figure> entry : figuresById.entrySet()) {
-            Figure figure = entry.getValue();
-            idsByFigure.put(figure, entry.getKey());
-            figure.addFigureListener(figureWatcher);
-            applyCjkFont(figure);
-            states.put(entry.getKey(), FigureState.of(figure));
-        }
-        for (int i = 0; i < pages.size(); i++) {
-            int index = i;
-            pages.get(i).addUndoableEditListener(e -> onPageEdited(index));
-        }
-
-        int target = Math.max(0, Math.min(project.currentPage, pages.size() - 1));
-        currentPageIndex = 0;
-        showPage(target);
-        currentFile = f;
     }
 
     public void rotateSelection(double degrees) {
@@ -917,6 +876,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         JToolBar bar = new JToolBar();
         bar.setFloatable(false);
         bar.add(toolButton("选择", () -> setTool(new TeachingSelectionTool())));
+        bar.add(toolButton("画笔", () -> setTool(strokeTool())));
         bar.add(toolButton("矩形", () -> setTool(creationTool(new TeachingRectangle()))));
         bar.add(toolButton("椭圆", () -> setTool(creationTool(new TeachingEllipse()))));
         bar.add(toolButton("直线", () -> setTool(creationTool(new TeachingLine()))));
@@ -948,7 +908,6 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         bar.add(button("下一页", this::nextPage));
         bar.add(editButton("新建页", this::newPage));
         bar.addSeparator();
-        bar.add(button("打开", this::openProject));
         bar.add(button("保存", this::saveProject));
         bar.add(button("导出PNG", this::exportPngDialog));
         bar.addSeparator();
@@ -1018,6 +977,12 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
     private Tool creationTool(Figure prototype) {
         CreationTool tool = new CreationTool(prototype);
+        tool.setToolDoneAfterCreation(true);
+        return tool;
+    }
+
+    private Tool strokeTool() {
+        TeachingStrokeTool tool = new TeachingStrokeTool(new TeachingStroke());
         tool.setToolDoneAfterCreation(true);
         return tool;
     }
@@ -1160,7 +1125,8 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
 
     private void refreshPageLabel() {
         pageLabel.setText("第 " + (currentPageIndex + 1) + " / " + pages.size()
-                + " 页" + (editable ? "" : "  [只读]"));
+                + " 页 · " + Math.round(view.getScaleFactor() * 100) + "%"
+                + (editable ? "" : "  [只读]"));
     }
 
     private DefaultDrawing currentDrawing() {
@@ -1307,7 +1273,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             values.put("rot", round(Math.toDegrees(rotatable.getRotationRadians())));
         }
 
-        if (figure instanceof BezierFigure bezier) {
+        if (figure instanceof TeachingStroke stroke) {
+            values.put("path", pathValue(stroke));
+        } else if (figure instanceof BezierFigure bezier) {
             Point2D.Double start = bezier.getStartPoint();
             Point2D.Double end = bezier.getEndPoint();
             values.put("x1", round(start.x));
@@ -1417,6 +1385,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         Figure figure = switch (shape == null ? "" : shape.toLowerCase(Locale.ROOT)) {
             case "ellipse", "circle" -> new TeachingEllipse();
             case "line" -> new TeachingLine();
+            case "path", "stroke" -> new TeachingStroke();
             case "text", "textarea" -> new TeachingText();
             case "image" -> new TeachingImage();
             default -> new TeachingRectangle();
@@ -1443,7 +1412,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         if (figure instanceof RotatableFigure rotatable) {
             rotatable.setRotationRadians(0);
         }
-        if (figure instanceof BezierFigure bezier
+        if (figure instanceof TeachingStroke stroke && payload.containsKey("path")) {
+            BezierPath path = parsePath(payload.get("path"));
+            if (path != null) stroke.setBezierPath(path);
+        } else if (figure instanceof BezierFigure bezier
                 && payload.containsKey("x1") && payload.containsKey("y1")
                 && payload.containsKey("x2") && payload.containsKey("y2")) {
             bezier.setStartPoint(new Point2D.Double(
@@ -1489,30 +1461,17 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     // 文件对话框
     // ------------------------------------------------------------------
 
-    private void openProject() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("同绘课堂工程 (*.thui)", "thui"));
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
-            return;
-        }
-        try {
-            load(chooser.getSelectedFile());
-        } catch (IOException | RuntimeException e) {
-            JOptionPane.showMessageDialog(this, "打开失败: " + e.getMessage(),
-                    "同绘课堂", JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
     private void saveProject() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("同绘课堂工程 (*.thui)", "thui"));
+        ExportFormat.installFilters(chooser, ExportFormat.PPTX);
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
-        File file = ensureExtension(chooser.getSelectedFile(), ".thui");
+        ExportFormat format = ExportFormat.selected(chooser, ExportFormat.PPTX);
+        File file = format.ensureExtension(chooser.getSelectedFile());
         try {
             save(file);
-            JOptionPane.showMessageDialog(this, "已保存: " + file,
+            JOptionPane.showMessageDialog(this, "已导出: " + file,
                     "同绘课堂", JOptionPane.INFORMATION_MESSAGE);
         } catch (RuntimeException e) {
             JOptionPane.showMessageDialog(this, "保存失败: " + e.getMessage(),
@@ -1543,7 +1502,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     }
 
     private void fitCanvasToView() {
-        if (scrollPane == null || fittingCanvas) {
+        if (scrollPane == null || fittingCanvas || manualZoom) {
             return;
         }
         Dimension extent = scrollPane.getViewport().getExtentSize();
@@ -1558,7 +1517,41 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             } finally {
                 fittingCanvas = false;
             }
+            refreshPageLabel();
         }
+    }
+
+    private void installWheelZoom() {
+        for (MouseWheelListener listener : scrollPane.getMouseWheelListeners()) {
+            scrollPane.removeMouseWheelListener(listener);
+        }
+        scrollPane.addMouseWheelListener(this::zoomByWheel);
+    }
+
+    private void zoomByWheel(MouseWheelEvent event) {
+        int rotation = event.getWheelRotation();
+        if (rotation == 0) return;
+        double current = view.getScaleFactor();
+        double target = Math.max(0.2, Math.min(5.0,
+                current * Math.pow(1.12, -rotation)));
+        if (Math.abs(target - current) < 0.0001) {
+            event.consume();
+            return;
+        }
+        java.awt.Component source = event.getComponent();
+        Point anchorInView = SwingUtilities.convertPoint(source, event.getPoint(), view);
+        Point2D.Double drawingAnchor = view.viewToDrawing(anchorInView);
+        manualZoom = true;
+        view.setScaleFactor(target);
+        view.setSize(view.getPreferredSize());
+        scrollPane.getViewport().validate();
+        Point movedAnchor = view.drawingToView(drawingAnchor);
+        Point position = scrollPane.getViewport().getViewPosition();
+        position.x += movedAnchor.x - anchorInView.x;
+        position.y += movedAnchor.y - anchorInView.y;
+        scrollPane.getViewport().setViewPosition(position);
+        refreshPageLabel();
+        event.consume();
     }
 
     private void ensureCanvasVisible() {
@@ -1738,6 +1731,9 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         if (figure instanceof TextHolderFigure) {
             return "text";
         }
+        if (figure instanceof TeachingStroke) {
+            return "path";
+        }
         if (figure instanceof EllipseFigure) {
             return "ellipse";
         }
@@ -1748,9 +1744,42 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             return "line";
         }
         if (figure instanceof BezierFigure) {
-            return "line";
+            return "path";
         }
         return "figure";
+    }
+
+    private static String pathValue(BezierFigure figure) {
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < figure.getNodeCount(); i++) {
+            BezierPath.Node node = figure.getNode(i);
+            if (i > 0) value.append(';');
+            value.append(node.mask & 3);
+            for (int j = 0; j < 3; j++) {
+                value.append(',').append(round(node.x[j]))
+                        .append(',').append(round(node.y[j]));
+            }
+        }
+        return value.toString();
+    }
+
+    private static BezierPath parsePath(String value) {
+        if (value == null || value.isBlank()) return null;
+        BezierPath path = new BezierPath();
+        try {
+            for (String item : value.split(";", -1)) {
+                String[] parts = item.split(",", -1);
+                if (parts.length != 7 || path.size() >= 10000) return null;
+                path.add(new BezierPath.Node(
+                        Integer.parseInt(parts[0]) & 3,
+                        Double.parseDouble(parts[1]), Double.parseDouble(parts[2]),
+                        Double.parseDouble(parts[3]), Double.parseDouble(parts[4]),
+                        Double.parseDouble(parts[5]), Double.parseDouble(parts[6])));
+            }
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+        return path;
     }
 
     private static String colorHex(Color color) {
@@ -1782,7 +1811,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
     private record FigureState(String shape,
                                double x, double y, double w, double h,
                                double x1, double y1, double x2, double y2,
-                               String text, String stroke, String fill,
+                               String path, String text, String stroke, String fill,
                                double strokeWidth, int imageHash, double rotation) {
 
         static FigureState of(Figure figure) {
@@ -1800,6 +1829,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
                 x2 = end.x;
                 y2 = end.y;
             }
+            String path = figure instanceof TeachingStroke stroke ? pathValue(stroke) : null;
             String text = figure instanceof TextHolderFigure holder ? holder.getText() : null;
             Double width = figure.get(AttributeKeys.STROKE_WIDTH);
             byte[] imageData = figure instanceof ImageHolderFigure image ? image.getImageData() : null;
@@ -1808,7 +1838,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
             return new FigureState(shapeOf(figure),
                     bounds.x, bounds.y, bounds.width, bounds.height,
                     x1, y1, x2, y2,
-                    text,
+                    path, text,
                     colorHex(figure.get(AttributeKeys.STROKE_COLOR)),
                     colorHex(figure.get(AttributeKeys.FILL_COLOR)),
                     width == null ? 1.0 : width,
@@ -1823,6 +1853,7 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
                     && close(w, other.w) && close(h, other.h)
                     && close(x1, other.x1) && close(y1, other.y1)
                     && close(x2, other.x2) && close(y2, other.y2)
+                    && java.util.Objects.equals(path, other.path)
                     && java.util.Objects.equals(text, other.text)
                     && java.util.Objects.equals(stroke, other.stroke)
                     && java.util.Objects.equals(fill, other.fill)

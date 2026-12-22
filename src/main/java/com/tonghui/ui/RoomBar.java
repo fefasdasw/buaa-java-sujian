@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 final class RoomBar extends JPanel implements NetListener {
     private final MainFrame frame;
     final QuestionPanel questions;
-    final JButton importSlides = new JButton("导入 PPT…");
+    final JButton importSlides = new JButton("导入文件…");
     final JButton jump = new JButton("跳转…");
     private final List<Component> navigation = new ArrayList<>();
     private final JLabel state = new JLabel();
@@ -57,7 +57,7 @@ final class RoomBar extends JPanel implements NetListener {
                 io.execute(() -> net.sendPage(current, total));
             }
         });
-        importSlides.addActionListener(e -> chooseSlides());
+        importSlides.addActionListener(e -> frame.importFile(importSlides));
         jump.addActionListener(e -> {
             var picker = new JSpinner(new SpinnerNumberModel(frame.canvas.currentPage() + 1,
                     1, frame.canvas.pageCount(), 1));
@@ -118,31 +118,6 @@ final class RoomBar extends JPanel implements NetListener {
         leave.addActionListener(e -> {
             if (confirmLeave()) disconnect();
         });
-    }
-
-    private void chooseSlides() {
-        JFileChooser picker = new JFileChooser();
-        picker.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PowerPoint (*.pptx)", "pptx"));
-        if (picker.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-        var file = picker.getSelectedFile();
-        importSlides.setEnabled(false);
-        importSlides.setText("转换中…");
-        new SwingWorker<List<byte[]>, Void>() {
-            @Override protected List<byte[]> doInBackground() throws Exception {
-                return SlideImport.convert(file);
-            }
-            @Override protected void done() {
-                importSlides.setEnabled(true);
-                importSlides.setText("导入 PPT…");
-                if (!connected) return;
-                try {
-                    frame.canvas.appendSlides(get());
-                } catch (Exception ex) {
-                    Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-                    JOptionPane.showMessageDialog(frame, cause.getMessage(), "导入失败", JOptionPane.ERROR_MESSAGE);
-                }
-            }
-        }.execute();
     }
 
     @Override public void onPageChange(int page) {

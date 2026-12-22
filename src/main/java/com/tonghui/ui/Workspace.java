@@ -6,11 +6,13 @@ import java.awt.*;
 import java.util.Map;
 
 final class Workspace {
-    private static final Map<String, String> ICONS = Map.of(
-            "选择", "selectionTool", "矩形", "createRectangle", "椭圆", "createEllipse",
-            "直线", "createLine", "文本", "createText", "图片", "createImage",
-            "描边色", "attributeStrokeColor", "填充色", "attributeFillColor",
-            "撤销", "editUndo", "重做", "editRedo");
+    private static final Map<String, String> ICONS = Map.ofEntries(
+            Map.entry("选择", "selectionTool"), Map.entry("画笔", "createScribble"),
+            Map.entry("矩形", "createRectangle"), Map.entry("椭圆", "createEllipse"),
+            Map.entry("直线", "createLine"), Map.entry("文本", "createText"),
+            Map.entry("图片", "createImage"), Map.entry("描边色", "attributeStrokeColor"),
+            Map.entry("填充色", "attributeFillColor"), Map.entry("撤销", "editUndo"),
+            Map.entry("重做", "editRedo"));
 
     private Workspace() {}
 

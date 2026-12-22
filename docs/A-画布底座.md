@@ -13,10 +13,10 @@
 | 文本与字体 | 自动选择系统可用中文字体（微软雅黑 / Noto Sans SC / 黑体），支持中文输入与显示；新建文本从空内容开始，选中后再次单击或双击即可编辑；工具栏“文字框”开关可切换只显示文字 |
 | 图层顺序 | 右侧图层面板显示当前页层级；支持置顶、上移、下移、置底，并与撤销/重做、远端同步 |
 | 自适应画布 | 按可用区域自动缩放，窗口变化后重新铺满画布区域 |
+| 滚轮缩放 | 鼠标滚轮以指针位置为中心缩放 20%–500%，放大后可用滚动条平移 |
 | 撤销/重做 | `UndoRedoManager`；新增/删除/旋转显式注册 `UndoableEdit` |
 | 多页 | 每页一个 `DefaultDrawing`，`newPage()` / `gotoPage()` |
-| 课堂存储 | Java 对象序列化到 `.thui` 工程文件 |
-| 当前页导出 | `ImageOutputFormat` 导出 PNG |
+| 多格式导出 | 将全部页面渲染为 16:9 静态图片并写入多页 `.pptx`、`.pdf` 或 `.docx`；PNG 导出当前页 |
 | 只读 | `setEditable(false)` 禁用视图鼠标输入、全部编辑控件并阻止编辑 API |
 | 操作同步 | 本地变更生成 `ADD` / `UPDATE` / `DELETE` / `CLEAR` Operation |
 
@@ -33,13 +33,16 @@ canvas.setEditable(false);                 // 只读
 canvas.addImageFigure(file, 0);            // 题目图 / PPT 页
 canvas.newPage();                          // 新建页
 canvas.gotoPage(0);                        // 翻页
-canvas.save(new File("lesson.thui"));      // 保存工程
+canvas.save(new File("lesson.pptx"));      // 导出多页 PPTX
+canvas.save(new File("lesson.pdf"));       // 导出多页 PDF
+canvas.save(new File("lesson.docx"));      // 导出多页 Word
+canvas.save(new File("page.png"));         // 导出当前页 PNG
 canvas.exportPng(new File("page.png"));    // 导出当前页
 ```
 
 额外 API：`addRectangle`、`addEllipse`、`addLine`、`addText`、`deleteSelection`、
 `undo`、`redo`、`rotateSelection`、`bringSelectionToFront`、`bringSelectionForward`、
-`sendSelectionBackward`、`sendSelectionToBack`、`setTextBorderVisible`、`load`、`currentPage`。
+`sendSelectionBackward`、`sendSelectionToBack`、`setTextBorderVisible`、`currentPage`。
 
 如果 C 只想做最少的接线，可以直接复用 `CanvasNetBridge`：
 
@@ -103,6 +106,6 @@ B 网络自测 `PASS=29 FAIL=0`。
 - 矩形/椭圆/文本/图片的旋转以 `rot` 字段同步；直线直接同步两个端点，
   因此直线旋转无需额外字段。旋转后的选择框是外接矩形，八向缩放手柄仍可正常缩放。
 - 图片同步使用 Base64，适合课堂小图；大图/PPT 页建议后续改为共享文件或分块传输。
-- 保存格式为 Java 序列化 `.thui`，仅保证同版本 Java 读取；跨版本升级需迁移。
+- 保存与另存为按扩展名导出静态 `.pptx`、`.pdf`、`.docx` 或当前页 `.png`。多页文档每页是白板完整画面，不支持在程序中重新打开或编辑导出对象。
 - 当前未提供“组合/取消组合”工具按钮；底层 JHotDraw 组合对象能力保留，
   如课堂流程需要可再补 `GROUP` / `UNGROUP` Operation。

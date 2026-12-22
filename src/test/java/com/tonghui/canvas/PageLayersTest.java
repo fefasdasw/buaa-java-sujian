@@ -52,22 +52,14 @@ public final class PageLayersTest {
             a.gotoPage(0);
             check(a, "TERL", 3, 1);
             try {
-                var file = File.createTempFile("layers", ".thui");
+                var file = File.createTempFile("layers", ".pptx");
                 file.deleteOnExit();
                 a.save(file);
-                var c = new TeachingCanvas();
-                c.load(file);
-                check(c, "TERL", 3, 1);
-                c.addRectangle(1, 1, 40, 40);
-                check(c, "RTERL", 4, 1);
-                if (args.length > 0) {
-                    c.load(new File(args[0]));
-                    check(c, "ER", 2);
-                }
+                if (file.length() == 0) throw new AssertionError("empty PPTX");
             } catch (IOException e) {
                 throw new AssertionError(e);
             }
-            System.out.println("PASS: grouping, reordering, sync, history, pages, persistence");
+            System.out.println("PASS: grouping, reordering, sync, history, pages, PPTX export");
         });
     }
 }

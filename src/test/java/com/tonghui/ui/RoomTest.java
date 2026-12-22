@@ -99,23 +99,21 @@ public final class RoomTest {
                 w[1].room.questions.submit.doClick();
             });
             await("revision", () -> revised(w[2]));
-            var project = java.io.File.createTempFile("question", ".thui");
-            project.deleteOnExit();
+            var presentation = java.io.File.createTempFile("question", ".pptx");
+            presentation.deleteOnExit();
             SwingUtilities.invokeAndWait(() -> {
-                MainFrame copy = new MainFrame();
                 try {
-                    w[0].saveTo(project);
-                    copy.load(project);
-                    if (!revised(copy) || copy.canvas.getDrawingView().getDrawing()
+                    w[0].saveTo(presentation);
+                    if (!revised(w[0]) || w[0].canvas.getDrawingView().getDrawing()
                             .getFiguresFrontToBack().stream().noneMatch(f ->
                                     f instanceof org.jhotdraw.draw.ImageFigure imageFigure
                                             && imageFigure.getBufferedImage() != null && !f.isSelectable())) {
                         throw new AssertionError("missing answer or question image");
                     }
+                    if (slideCount(presentation) != w[0].canvas.pageCount())
+                        throw new AssertionError("wrong exported slide count");
                 } catch (java.io.IOException e) {
                     throw new AssertionError(e);
-                } finally {
-                    copy.dispose();
                 }
             });
             SwingUtilities.invokeAndWait(() -> w[3].room.start(false, "甲", "127.0.0.1", port));
@@ -155,20 +153,20 @@ public final class RoomTest {
                 SwingUtilities.invokeAndWait(() -> w[0].canvas.gotoPage(2));
                 await("back", () -> w[2].canvas.currentPage() == 2 && count(w[2]) == 2);
                 SwingUtilities.invokeAndWait(() -> {
-                    MainFrame copy = new MainFrame();
                     try {
-                        w[0].saveTo(project);
-                        copy.load(project);
-                        if (count(copy) != 2) throw new AssertionError("saved annotations");
-                        copy.canvas.gotoPage(3);
-                        if (count(copy) != 1) throw new AssertionError("saved page isolation");
+                        w[0].saveTo(presentation);
+                        if (slideCount(presentation) != w[0].canvas.pageCount())
+                            throw new AssertionError("wrong exported slide count");
+                        if (count(w[0]) != 2) throw new AssertionError("annotations lost during export");
+                        w[0].canvas.gotoPage(3);
+                        if (count(w[0]) != 1) throw new AssertionError("page isolation");
                     } catch (java.io.IOException e) {
                         throw new AssertionError(e);
-                    } finally { copy.dispose(); }
+                    }
                     w[0].canvas.gotoPage(1);
                 });
                 await("question restored", () -> count(w[1]) == 4 && count(w[2]) == 4);
-                System.out.println("PASS: PPTX export, follow, annotations, page isolation, reopen");
+                System.out.println("PASS: PPTX export, follow, annotations, page isolation");
             }
             SwingUtilities.invokeAndWait(teacher.teacherOnly::doClick);
             await("teacher only", locked);
@@ -191,5 +189,13 @@ public final class RoomTest {
         return count(frame) == 3 && frame.canvas.getDrawingView().getDrawing().getFiguresFrontToBack()
                 .stream().anyMatch(f -> f instanceof org.jhotdraw.draw.TextHolderFigure t
                         && t.getText().endsWith("修改后"));
+    }
+
+    private static long slideCount(java.io.File file) throws java.io.IOException {
+        try (var zip = new java.util.zip.ZipFile(file)) {
+            return zip.stream()
+                    .filter(entry -> entry.getName().matches("ppt/slides/slide\\d+\\.xml"))
+                    .count();
+        }
     }
 }

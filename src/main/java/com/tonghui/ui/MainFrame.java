@@ -1,5 +1,6 @@
 package com.tonghui.ui;
 
+import com.tonghui.canvas.ExportFormat;
 import com.tonghui.canvas.TeachingCanvas;
 
 import javax.swing.*;
@@ -8,7 +9,7 @@ import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
-import java.io.IOException;
+import java.util.List;
 import java.util.Locale;
 
 final class MainFrame extends JFrame {
@@ -51,7 +52,7 @@ final class MainFrame extends JFrame {
         bar.add(brand);
         JMenu file = bar.add(new JMenu("文件"));
         item(file, "新建窗口", "ctrl N", () -> new MainFrame().setVisible(true));
-        item(file, "打开工程…", "ctrl O", this::openProject);
+        item(file, "导入文件…", null, () -> importFile(null));
         file.addSeparator();
         item(file, "保存", "ctrl S", () -> save(false));
         item(file, "另存为…", "ctrl shift S", () -> save(true));
@@ -127,33 +128,51 @@ final class MainFrame extends JFrame {
 
     private void closeProject() {
         if (!room.confirmLeave()) return;
-        int choice = JOptionPane.showOptionDialog(this, "关闭前保存当前工程吗？", "关闭白板",
+        int choice = JOptionPane.showOptionDialog(this, "关闭前导出当前白板吗？", "关闭白板",
                 JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE, null,
-                new String[]{"保存", "不保存", "取消"}, "保存");
+                new String[]{"导出", "不导出", "取消"}, "导出");
         if (choice == 1 || (choice == 0 && save(false))) dispose();
     }
 
-    private void openProject() {
-        JFileChooser chooser = chooser("thui");
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
-        MainFrame next = new MainFrame();
-        try {
-            next.load(chooser.getSelectedFile());
-            next.setVisible(true);
-        } catch (IOException | RuntimeException e) {
-            next.dispose();
-            error("打开", e);
+    void importFile(JButton button) {
+        JFileChooser picker = new JFileChooser();
+        picker.setDialogTitle("导入文件");
+        picker.setAcceptAllFileFilterUsed(false);
+        picker.setFileFilter(FileImport.filter());
+        if (picker.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File source = picker.getSelectedFile();
+        String label = button == null ? null : button.getText();
+        if (button != null) {
+            button.setEnabled(false);
+            button.setText("转换中…");
         }
-    }
+        new SwingWorker<List<byte[]>, Void>() {
+            @Override protected List<byte[]> doInBackground() throws Exception {
+                return FileImport.convert(source);
+            }
 
-    void load(File source) throws IOException {
-        canvas.load(source);
-        showProject("已打开", source);
+            @Override protected void done() {
+                if (button != null) {
+                    button.setEnabled(true);
+                    button.setText(label);
+                }
+                try {
+                    canvas.appendSlides(get());
+                    status.setText("已导入   " + source.getName());
+                    status.setToolTipText(source.getAbsolutePath());
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+                    String message = cause.getMessage() == null ? "请检查文件后重试。" : cause.getMessage();
+                    JOptionPane.showMessageDialog(MainFrame.this, message,
+                            "导入失败", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }
 
     private boolean save(boolean chooseName) {
         File target = canvas.getCurrentFile();
-        if (chooseName || target == null) target = destination("thui");
+        if (chooseName || target == null) target = saveDestination();
         if (target == null) return false;
         try {
             saveTo(target);
@@ -188,11 +207,24 @@ final class MainFrame extends JFrame {
     }
 
     private JFileChooser chooser(String ext) {
-        File project = canvas.getCurrentFile();
-        JFileChooser chooser = new JFileChooser(project == null ? null : project.getParentFile());
+        JFileChooser chooser = saveChooser();
         chooser.setFileFilter(new FileNameExtensionFilter(
-                ext.equals("png") ? "PNG 图片 (*.png)" : "同绘工程 (*.thui)", ext));
+                ext.equals("png") ? "PNG 图片 (*.png)" : "PowerPoint 演示文稿 (*.pptx)", ext));
         return chooser;
+    }
+
+    private JFileChooser saveChooser() {
+        File current = canvas.getCurrentFile();
+        return new JFileChooser(current == null ? null : current.getParentFile());
+    }
+
+    private File saveDestination() {
+        JFileChooser chooser = saveChooser();
+        chooser.setDialogTitle("导出白板");
+        ExportFormat.installFilters(chooser, ExportFormat.PPTX);
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return null;
+        ExportFormat format = ExportFormat.selected(chooser, ExportFormat.PPTX);
+        return confirmOverwrite(format.ensureExtension(chooser.getSelectedFile()));
     }
 
     private File destination(String ext) {
@@ -202,6 +234,10 @@ final class MainFrame extends JFrame {
         if (!file.getName().toLowerCase(Locale.ROOT).endsWith("." + ext)) {
             file = new File(file.getPath() + "." + ext);
         }
+        return confirmOverwrite(file);
+    }
+
+    private File confirmOverwrite(File file) {
         if (file.exists() && JOptionPane.showConfirmDialog(this,
                 "覆盖已有文件 " + file.getName() + " 吗？", "确认覆盖",
                 JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return null;
@@ -215,9 +251,8 @@ final class MainFrame extends JFrame {
             message = "此位置不支持完整替换文件，请另存到本机磁盘。";
         } else if (cause instanceof java.nio.file.FileSystemException || cause instanceof java.io.FileNotFoundException) {
             message = "请检查文件路径和访问权限，关闭占用文件的程序后重试。";
-        } else if (cause instanceof java.io.ObjectStreamException || cause instanceof java.io.EOFException) {
-            message = "打开".equals(action) ? "工程不完整或版本不兼容，请选择有效的 .thui 文件。"
-                    : "工程写入失败，原文件已保留。";
+        } else if ("保存".equals(action) && cause instanceof java.io.IOException) {
+            message = "文件导出失败，原文件已保留。";
         } else {
             message = cause.getMessage() == null ? "请检查文件后重试。" : cause.getMessage();
         }

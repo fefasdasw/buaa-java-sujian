@@ -6,17 +6,17 @@
 
 | 模块 | 当前状态 |
 | --- | --- |
-| A · 教学画布 | 已提供绘图、文本编辑、多页、撤销与重做、工程保存和 PNG 导出等画布功能。 |
+| A · 教学画布 | 已提供绘图、文本编辑、多页、撤销与重做、PPTX/PDF/Word/PNG 多格式导出等画布功能。 |
 | B · 网络与权限 | 已提供局域网房间、画布操作广播与回放、成员管理和授权控制。 |
-| C · 界面与教学整合 | 已完成 Swing 教师端和学生端的整合，支持题图发布、便签作答、点名限时授权、PPTX 同步翻页与分页面批注，以及独立帮助窗口。已修复编辑后立即切页时旧页更新漏发的问题。 |
+| C · 界面与教学整合 | 已完成 Swing 教师端和学生端的整合，支持题图发布、便签作答、点名限时授权、PDF/Word/PNG/PPTX 导入与同步翻页、分页面批注，以及独立帮助窗口。已修复编辑后立即切页时旧页更新漏发的问题。 |
 
 ## 主要功能
 
 - **局域网课堂**：教师创建课堂并查看本机 IPv4 地址，学生通过 IP 和端口加入。教师可查看在线学生，新加入的学生会收到已有画布内容。
 - **课堂权限**：学生默认只读。教师可点名限时授权、手动收回权限，或切换为全员可画。
 - **题目与作答**：教师发布 PNG 或 JPEG 题图，学生在只读状态下也能提交文字答案。同一学生再次提交会更新原便签。
-- **PPT 放映**：教师导入 `.pptx` 静态页并控制翻页，学生自动跟随，各页独立保存批注。
-- **白板与文件**：支持绘图、文本、图层、撤销与重做，工程可保存为 `.thui` 并重新编辑，也可将当前页导出为 1280×720 PNG。
+- **文件导入**：文件和教师课堂底栏均可导入 PDF、Word（`.doc`/`.docx`）、PNG 或 PPTX，静态页追加到白板并支持同步翻页、逐页批注。本程序导出的 Word 可直接读取内嵌页面图片，其他 Word 使用 Word/WPS 转换。
+- **白板与文件**：支持图形绘制、自由画笔、文本、图层、撤销与重做、鼠标滚轮缩放；保存或另存为可选择静态 PPTX、PDF、Word（`.docx`）或当前页 PNG。前三种导出全部页面，PNG 为 1280×720。
 - **离线帮助**：从「帮助 → 使用说明」或按 `F1` 打开独立帮助窗口，按 `Esc` 关闭。
 
 ## 快速开始
@@ -25,16 +25,17 @@
 
 ```powershell
 $src = (Get-ChildItem src/main/java/com/tonghui -Recurse -Filter *.java).FullName
-javac --release 17 -encoding UTF-8 -cp "release/JHotDraw Draw.jar" -d out/classes $src
-java -cp "out/classes;release/JHotDraw Draw.jar" com.tonghui.ui.TonghuiApp
+$cp = (Get-ChildItem release -Filter *.jar).FullName -join ';'
+javac --release 17 -encoding UTF-8 -cp $cp -d out/classes $src
+& java -cp "out/classes;$cp" com.tonghui.ui.TonghuiApp
 ```
 
 ### 开始一堂课
 
 1. 教师点击「创建课堂」，使用默认端口 `9527`，记下课堂窗口中显示的 IPv4 地址。
 2. 学生点击「加入课堂」，输入昵称、教师 IP 和同一端口。跨电脑测试时，两端连接到允许设备互访的局域网。同一台电脑开多个窗口时，教师 IP 填 `127.0.0.1`。
-3. 教师可发布题目、点名授权，或在底栏导入 PPT。教师端导入 PPT 时调用本机 PowerPoint，也会尝试 WPS。学生端查看课件无需安装 Office。
-4. 课堂结束前，使用 `Ctrl+S` 保存工程，或使用 `Ctrl+E` 导出当前页。
+3. 教师可发布题目、点名授权，或从「文件 → 导入文件」或教师底栏导入 PDF、Word、PNG、PPTX。Word 和 PPTX 转换会调用本机 Word/PowerPoint，也会尝试 WPS；PDF 和 PNG 在本机直接渲染。学生端查看课件无需安装 Office。
+4. 课堂结束前，使用 `Ctrl+S` 选择 PPTX、PDF、Word 或 PNG 导出，或使用 `Ctrl+E` 快捷导出当前页 PNG。
 
 ### Windows 便携测试包
 

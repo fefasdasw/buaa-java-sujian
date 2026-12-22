@@ -26,7 +26,7 @@ public interface CanvasService {
     /** 应用一条远端操作（B 收到远端 Operation 后交由此方法落地）。 */
     void applyRemote(Operation op);
 
-    /** 保存课堂工程到文件。 */
+    /** 按扩展名导出 PPTX、PDF、Word（.docx）；PNG 导出当前页。 */
     void save(File f);
 
     /** 导出当前页为 PNG。 */

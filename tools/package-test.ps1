@@ -7,7 +7,10 @@ try {
     $jdk = Split-Path (Get-Command jpackage.exe).Source
     $sources = (Get-ChildItem src/main/java/com/tonghui -Recurse -Filter *.java).FullName
     Copy-Item 'release/JHotDraw Draw.jar' "$inputDir/jhotdraw.jar"
-    & "$jdk/javac.exe" --release 17 -encoding UTF-8 -cp "$inputDir/jhotdraw.jar" -d "$build/classes" $sources
+    Copy-Item 'release/pdfbox-2.0.31.jar' "$inputDir/pdfbox-2.0.31.jar"
+    Copy-Item 'release/fontbox-2.0.31.jar' "$inputDir/fontbox-2.0.31.jar"
+    Copy-Item 'release/commons-logging-1.2.jar' "$inputDir/commons-logging-1.2.jar"
+    & "$jdk/javac.exe" --release 17 -encoding UTF-8 -cp "$inputDir/*" -d "$build/classes" $sources
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     & "$jdk/jar.exe" --create --file "$inputDir/tonghui.jar" -C "$build/classes" .
     if ($LASTEXITCODE) { throw 'Jar failed' }

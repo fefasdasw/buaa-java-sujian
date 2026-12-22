@@ -34,14 +34,14 @@ java -cp $cp com.tonghui.ui.RoomTest out/课堂验收.pptx
 | ui.RoomBar | 接入 B 的 SocketNetService，串行发送，网络回调切回 Swing EDT。课堂窗口使用自己的转发监听，不能再重复接 CanvasNetBridge。 |
 | ui.QuestionPanel | 教师发布 QUESTION，学生按题号提交 ANSWER。教师按连接编号更新便签，前六张与题目同页，更多答案续页。 |
 | net.TeachingServer、TeachingClient | 普通绘制需校验权限。文字答案只送教师处理，不赋予画布编辑权限。联调时同时更新两端。 |
-| ui.SlideImport | SwingWorker 在后台调用 Windows PowerShell 和 Office，将静态页交给画布。当前不是立项书中计划的 LibreOffice / POI 路径。 |
-| canvas.TeachingCanvas、PageLayers | 每页独立 Drawing，固定题图和课件背景，保存页面与图层，输出完整 PNG。教师页码变化通过 sendPage 同步。 |
+| ui.SlideImport、FileImport、OfficeConvertWorker | 转换在后台线程执行。PDF 直接由 PDFBox 渲染；Word 和 PowerPoint 复用启动时后台预热的常驻 Office 进程，失败时切换 WPS。 |
+| canvas.TeachingCanvas、PageLayers | 每页独立 Drawing，固定题图和课件背景，将全部页面导出为静态 PPTX/PDF/Word，或输出当前页 PNG。教师页码变化通过 sendPage 同步。 |
 
 ## 交接检查
 
-2026 年 12 月 13 日，Windows 本机重新编译并运行上述四项测试，均通过。WorkspaceTest 覆盖保存重开与撤销重做；OutputTest 覆盖整页 PNG 和写入中断；PageLayersTest 覆盖图层顺序与持久化；RoomTest 使用两页课件完成一名教师、三名学生的本机 Socket 测试，覆盖只读作答、授权回收、同步翻页、批注与重开。这不是四台电脑的联网结果。
+2026 年 12 月 17 日，Windows 本机重新编译并运行相关回归测试，均通过。WorkspaceTest 覆盖导出格式入口、撤销重做和移除打开工程；OutputTest 覆盖多页 PPTX/PDF/Word、当前页 PNG 和写入中断；PageLayersTest 覆盖图层顺序与导出；RoomTest 使用两页课件完成一名教师、三名学生的本机 Socket 测试，覆盖只读作答、授权回收、同步翻页和批注。这不是四台电脑的联网结果。
 
 - 与 A 核对图片、分页、图层和工程格式；与 B 核对 QUESTION、ANSWER、LAYERS 及当前成员列表格式。保留双方已有公共契约。
 - 本机验证不覆盖真实 Wi-Fi、不同 DPI、另一台教师机的 Office 兼容性。WPS 回退路径单独验收。
-- 已有局限：静态课件无动画；断线后手动重入；本地工程重开不恢复在线会话。Windows 测试包不是安装程序。
+- 已有局限：静态课件和导出的多页文档无动画，导出文件不能重新导入编辑；PNG 只保存当前页；断线后需手动重入。Windows 测试包不是安装程序。
 - 合并前检查 `git status -sb`，只提交源码、测试和文档，构建输出留在 out。
