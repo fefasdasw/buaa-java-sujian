@@ -177,18 +177,22 @@ public final class RoomTest {
                     throw new AssertionError("duplicate nicknames should stay as nicknames");
             });
             SwingUtilities.invokeAndWait(teacher.questions.withdraw::doClick);
-            await("withdraw question", () -> teacher.questions.conversation.getText()
-                    .contains("教师已收回题目") && !teacher.questions.withdraw.isEnabled()
+            await("withdraw question", () -> !teacher.questions.isVisible()
+                    && !teacher.questions.withdraw.isEnabled()
+                    && !w[1].room.questions.isVisible()
+                    && !w[2].room.questions.isVisible()
+                    && !w[3].room.questions.isVisible()
                     && !w[1].room.questions.submit.isEnabled()
                     && !w[2].room.questions.submit.isEnabled()
-                    && !w[3].room.questions.submit.isEnabled()
-                    && w[1].room.questions.conversation.getText().contains("教师已收回题目")
-                    && w[3].room.questions.conversation.getText().contains("教师已收回题目"));
+                    && !w[3].room.questions.submit.isEnabled());
             SwingUtilities.invokeAndWait(() -> {
                 teacher.questionSeconds.setValue(2);
                 teacher.questions.publish.doClick();
             });
-            await("timed question", () -> teacher.questions.withdraw.isEnabled()
+            await("timed question", () -> teacher.questions.isVisible()
+                    && w[1].room.questions.isVisible() && w[2].room.questions.isVisible()
+                    && w[3].room.questions.isVisible()
+                    && teacher.questions.withdraw.isEnabled()
                     && w[1].room.questions.submit.isEnabled()
                     && w[2].room.questions.submit.isEnabled()
                     && w[3].room.questions.submit.isEnabled());
@@ -196,8 +200,11 @@ public final class RoomTest {
                     && !w[2].room.questions.submit.isEnabled()
                     && !w[3].room.questions.submit.isEnabled());
             SwingUtilities.invokeAndWait(teacher.questions.withdraw::doClick);
-            await("withdraw expired question", () -> !teacher.questions.withdraw.isEnabled()
-                    && w[1].room.questions.conversation.getText().contains("教师已收回题目"));
+            await("withdraw expired question", () -> !teacher.questions.isVisible()
+                    && !teacher.questions.withdraw.isEnabled()
+                    && !w[1].room.questions.isVisible()
+                    && !w[2].room.questions.isVisible()
+                    && !w[3].room.questions.isVisible());
             SwingUtilities.invokeAndWait(() -> {
                 teacher.members.setSelectedIndex(1);
                 teacher.grant.doClick();

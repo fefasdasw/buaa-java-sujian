@@ -266,8 +266,8 @@ final class QuestionPanel extends JPanel {
         attach.setEnabled(false);
         withdraw.setEnabled(false);
         status = message;
-        appendLine(message + "。");
         refreshHint();
+        hidePanel();
     }
 
     private void refreshHint() {
