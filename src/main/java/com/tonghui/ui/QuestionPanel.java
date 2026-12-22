@@ -213,7 +213,7 @@ final class QuestionPanel extends JPanel {
             return true;
         }
         if ("QUESTION_END".equals(op.type())) {
-            if (!teacher && question != null && question.equals(op.figureId()) && !withdrawn) {
+            if (!teacher) {
                 closeQuestion("教师已收回题目");
             }
             return true;
