@@ -1,6 +1,6 @@
-# 同绘课堂使用手册
+# 素笺使用手册
 
-适用版本：Windows 教学版（代码 6402c76）。教师和学生请使用同一版本。完整解压 TonghuiTest.zip，双击文件夹中的 TonghuiTest.exe，保留旁边的 app 和 runtime 目录。便携版自带 Java。
+适用版本：Windows 教学版（代码 6402c76）。教师和学生请使用同一版本。完整解压 SuJian.zip，双击文件夹中的 SuJian.exe，保留旁边的 app 和 runtime 目录。便携版自带 Java。
 
 ## 开始一堂课
 

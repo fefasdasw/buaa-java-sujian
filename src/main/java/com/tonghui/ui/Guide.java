@@ -45,7 +45,7 @@ final class Guide extends JDialog {
     final JTextArea content = new JTextArea();
 
     Guide(JFrame owner) {
-        super(owner, "同绘课堂 · 使用说明", false);
+        super(owner, "素笺 · 使用说明", false);
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setMinimumSize(new Dimension(440, 310));
         setSize(660, 430);

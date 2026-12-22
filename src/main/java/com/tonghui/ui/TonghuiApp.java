@@ -22,7 +22,7 @@ public final class TonghuiApp {
             // Use Swing defaults on platforms without a native look and feel.
         }
         Font font = new Font("Microsoft YaHei UI", Font.PLAIN, 13);
-        if (!font.canDisplay('绘')) font = new Font(Font.DIALOG, Font.PLAIN, 13);
+        if (!font.canDisplay('笺')) font = new Font(Font.DIALOG, Font.PLAIN, 13);
         for (String type : new String[]{"Label", "Menu", "MenuItem", "Button",
                 "ToggleButton", "CheckBox", "List", "ToolTip", "Spinner"}) {
             UIManager.put(type + ".font", new FontUIResource(font));

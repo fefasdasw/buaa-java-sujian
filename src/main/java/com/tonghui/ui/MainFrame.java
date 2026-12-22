@@ -24,7 +24,7 @@ final class MainFrame extends JFrame {
     private final JLabel status = new JLabel("未命名白板");
 
     MainFrame() {
-        super("同绘课堂 · 未命名白板");
+        super("素笺 · 未命名白板");
         mode = Workspace.arrange(canvas);
         add(canvas);
         add(room, BorderLayout.NORTH);
@@ -46,7 +46,7 @@ final class MainFrame extends JFrame {
         JMenuBar bar = new JMenuBar();
         bar.setBackground(Color.WHITE);
         bar.setBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xD3DFE4)));
-        JLabel brand = new JLabel("同绘课堂");
+        JLabel brand = new JLabel("素笺");
         brand.setFont(brand.getFont().deriveFont(Font.BOLD, 17f));
         brand.setForeground(new Color(0x006B62));
         brand.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 22));
@@ -192,7 +192,7 @@ final class MainFrame extends JFrame {
     }
 
     private void showProject(String action, File file) {
-        setTitle("同绘课堂 · " + file.getName());
+        setTitle("素笺 · " + file.getName());
         status.setText(action + "   " + file.getName());
         status.setToolTipText(file.getAbsolutePath());
     }

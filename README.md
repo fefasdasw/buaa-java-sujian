@@ -1,4 +1,4 @@
-# 同绘课堂 · 教学画布
+# 素笺 · 教学画布
 
 北京航空航天大学《面向对象程序设计》课程项目。基于 Java 17、Swing 和 JHotDraw 7.6，支持教师和学生在局域网内同步查看画布、作答和批注。
 
@@ -39,7 +39,7 @@ javac --release 17 -encoding UTF-8 -cp $cp -d out/classes $src
 
 ### Windows 便携测试包
 
-在装有 `jpackage` 的 JDK 环境下，从仓库根目录运行 `./tools/package-test.ps1`。脚本输出 `TonghuiTest.zip` 的路径。完整解压后双击 `TonghuiTest.exe`，测试包已包含 Java 运行时。
+在装有 `jpackage` 的 JDK 环境下，从仓库根目录运行 `./tools/package-test.ps1`。脚本输出 `SuJian.zip` 的路径。完整解压后双击 `SuJian.exe`，软件界面名称为“素笺”，测试包已包含 Java 运行时。
 
 ## 源码与文档
 

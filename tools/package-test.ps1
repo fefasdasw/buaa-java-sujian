@@ -14,10 +14,10 @@ try {
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     & "$jdk/jar.exe" --create --file "$inputDir/tonghui.jar" -C "$build/classes" .
     if ($LASTEXITCODE) { throw 'Jar failed' }
-    & "$jdk/jpackage.exe" --type app-image --name TonghuiTest --input $inputDir --dest $build --main-jar tonghui.jar --main-class com.tonghui.ui.TonghuiApp --add-modules java.desktop,java.logging,java.prefs,java.xml,jdk.localedata,jdk.charsets
+    & "$jdk/jpackage.exe" --type app-image --name SuJian --input $inputDir --dest $build --main-jar tonghui.jar --main-class com.tonghui.ui.TonghuiApp --add-modules java.desktop,java.logging,java.prefs,java.xml,jdk.localedata,jdk.charsets
     if ($LASTEXITCODE) { throw 'Packaging failed' }
-    Compress-Archive -Path "$build/TonghuiTest" -DestinationPath "$build/TonghuiTest.zip"
-    Get-Item "$build/TonghuiTest.zip" | Select-Object FullName,Length | Format-List
+    Compress-Archive -Path "$build/SuJian" -DestinationPath "$build/SuJian.zip"
+    Get-Item "$build/SuJian.zip" | Select-Object FullName,Length | Format-List
 } finally {
     Pop-Location
 }

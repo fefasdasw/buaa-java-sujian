@@ -126,14 +126,14 @@ final class PptxExporter {
                 + "<cp:coreProperties"
                 + " xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\""
                 + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\">"
-                + "<dc:creator>同绘课堂</dc:creator><cp:lastModifiedBy>同绘课堂</cp:lastModifiedBy>"
+                + "<dc:creator>素笺</dc:creator><cp:lastModifiedBy>素笺</cp:lastModifiedBy>"
                 + "</cp:coreProperties>";
     }
 
     private static String appProperties(int slideCount) {
         return XML_HEADER
                 + "<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">"
-                + "<Application>同绘课堂</Application>"
+                + "<Application>素笺</Application>"
                 + "<PresentationFormat>Widescreen</PresentationFormat>"
                 + "<Slides>" + slideCount + "</Slides><Notes>0</Notes>"
                 + "</Properties>";

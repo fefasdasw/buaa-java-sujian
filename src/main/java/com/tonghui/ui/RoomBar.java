@@ -242,7 +242,7 @@ final class RoomBar extends JPanel implements NetListener {
         net = new SocketNetService(user, host ? "TEACHER" : "STUDENT");
         net.addListener(this);
         frame.setDrawingEnabled(false);
-        frame.setTitle("同绘课堂 · 课堂 · " + name);
+        frame.setTitle("素笺 · 课堂 · " + name);
         state.setText(host ? "正在创建课堂…" : "正在连接 " + address);
         leave.setText("取消");
         setVisible(true);
@@ -452,7 +452,7 @@ final class RoomBar extends JPanel implements NetListener {
         io.execute(net::leave);
         io.shutdown();
         frame.setDrawingEnabled(true);
-        frame.setTitle("同绘课堂 · 本地白板");
+        frame.setTitle("素笺 · 本地白板");
         if (message != null) {
             state.setText(message);
             members.setVisible(false);

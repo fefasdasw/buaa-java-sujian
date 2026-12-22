@@ -12,7 +12,7 @@ public final class TeachingCanvasApp {
     public static void main(String[] args) {
         boolean smoke = args.length > 0 && "--smoke".equals(args[0]);
         SwingUtilities.invokeLater(() -> {
-            JFrame frame = new JFrame("同绘课堂 · 教学画布（A 画布底座）");
+            JFrame frame = new JFrame("素笺 · 教学画布（A 画布底座）");
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
             frame.add(new TeachingCanvas());
             frame.setSize(1400, 900);

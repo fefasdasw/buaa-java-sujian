@@ -2,7 +2,7 @@
 
 ## JHotDraw 7.6
 
-This repository contains the source code of JHotDraw 7.6 as the technical base for the course project "同绘课堂 · 教学画布".
+This repository contains the source code of JHotDraw 7.6 as the technical base for the course project "素笺 · 教学画布".
 
 JHotDraw 7  
 Copyright (c) 1996-2010 by the original authors of JHotDraw and all its contributors ("JHotDraw.org"). All rights reserved.

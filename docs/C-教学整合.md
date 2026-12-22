@@ -24,7 +24,7 @@ java -cp $cp com.tonghui.canvas.PageLayersTest
 java -cp $cp com.tonghui.ui.RoomTest out/课堂验收.pptx
 ```
 
-每个测试应打印 PASS 并正常退出。需要 Windows 便携版时，使用含 jpackage 的 JDK 执行 `./tools/package-test.ps1`，按输出路径取 TonghuiTest.zip。保持教师和学生包版本一致。
+每个测试应打印 PASS 并正常退出。需要 Windows 便携版时，使用含 jpackage 的 JDK 执行 `./tools/package-test.ps1`，按输出路径取 SuJian.zip。保持教师和学生包版本一致。
 
 ## 修改入口与边界
 

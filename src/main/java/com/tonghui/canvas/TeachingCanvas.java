@@ -1478,10 +1478,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         try {
             save(file);
             JOptionPane.showMessageDialog(this, "已导出: " + file,
-                    "同绘课堂", JOptionPane.INFORMATION_MESSAGE);
+                    "素笺", JOptionPane.INFORMATION_MESSAGE);
         } catch (RuntimeException e) {
             JOptionPane.showMessageDialog(this, "保存失败: " + e.getMessage(),
-                    "同绘课堂", JOptionPane.ERROR_MESSAGE);
+                    "素笺", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1495,10 +1495,10 @@ public final class TeachingCanvas extends JPanel implements CanvasService {
         try {
             exportPng(file);
             JOptionPane.showMessageDialog(this, "已导出: " + file,
-                    "同绘课堂", JOptionPane.INFORMATION_MESSAGE);
+                    "素笺", JOptionPane.INFORMATION_MESSAGE);
         } catch (RuntimeException e) {
             JOptionPane.showMessageDialog(this, "导出失败: " + e.getMessage(),
-                    "同绘课堂", JOptionPane.ERROR_MESSAGE);
+                    "素笺", JOptionPane.ERROR_MESSAGE);
         }
     }
 
