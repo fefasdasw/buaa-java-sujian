@@ -5,12 +5,20 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xslf.usermodel.XSLFSlide;
+import org.apache.poi.xslf.usermodel.XSLFTextBox;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.apache.poi.xwpf.usermodel.XWPFParagraph;
 
 import javax.imageio.ImageIO;
 import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -81,6 +89,33 @@ public final class FileImportTest {
                     || ImageIO.read(new ByteArrayInputStream(docxPages.get(0))).getWidth() != 1280)
                 throw new AssertionError("Exported Word import");
 
+            Path normalDocx = dir.resolve("normal.docx");
+            try (XWPFDocument document = new XWPFDocument();
+                 FileOutputStream output = new FileOutputStream(normalDocx.toFile())) {
+                XWPFParagraph paragraph = document.createParagraph();
+                paragraph.createRun().setText("普通 Word 文档导入");
+                document.write(output);
+            }
+            List<byte[]> normalDocxPages = FileImport.convert(normalDocx.toFile());
+            if (normalDocxPages.isEmpty()
+                    || ImageIO.read(new ByteArrayInputStream(normalDocxPages.get(0))) == null)
+                throw new AssertionError("Normal Word import");
+
+            Path normalPptx = dir.resolve("normal.pptx");
+            try (XMLSlideShow presentation = new XMLSlideShow();
+                 FileOutputStream output = new FileOutputStream(normalPptx.toFile())) {
+                presentation.setPageSize(new Dimension(960, 540));
+                XSLFSlide slide = presentation.createSlide();
+                XSLFTextBox textBox = slide.createTextBox();
+                textBox.setAnchor(new Rectangle2D.Double(40, 40, 880, 100));
+                textBox.setText("普通 PPTX 幻灯片导入");
+                presentation.write(output);
+            }
+            List<byte[]> normalPptxPages = FileImport.convert(normalPptx.toFile());
+            if (normalPptxPages.size() != 1
+                    || ImageIO.read(new ByteArrayInputStream(normalPptxPages.get(0))).getWidth() != 1280)
+                throw new AssertionError("Normal PowerPoint import");
+
             Path tooMany = dir.resolve("too-many.pdf");
             try (PDDocument document = new PDDocument()) {
                 for (int i = 0; i < 41; i++) document.addPage(new PDPage());
@@ -100,7 +135,7 @@ public final class FileImportTest {
             } catch (IOException expected) {
                 if (!expected.getMessage().contains("PPTX")) throw expected;
             }
-            System.out.println("PASS: PNG/PDF/Word import, first-page reuse, exported Word pages, limits");
+            System.out.println("PASS: PNG/PDF/Word/PPTX import, first-page reuse, limits");
         } finally {
             try (var files = Files.list(dir)) {
                 for (Path path : files.toList()) Files.deleteIfExists(path);

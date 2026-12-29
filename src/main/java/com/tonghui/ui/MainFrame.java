@@ -147,7 +147,7 @@ final class MainFrame extends JFrame {
         String label = button == null ? null : button.getText();
         if (button != null) {
             button.setEnabled(false);
-            button.setText("转换中…");
+            button.setText("导入中…");
         }
         new SwingWorker<List<byte[]>, Void>() {
             @Override protected List<byte[]> doInBackground() throws Exception {

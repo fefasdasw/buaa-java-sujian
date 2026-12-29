@@ -26,3 +26,24 @@ The PDF import feature uses Apache PDFBox and FontBox to render PDF pages and Co
 License and notice texts are included in the `META-INF` directory of each JAR.
 
 The teaching application code added by the project team is our original work and does not include the JHotDraw framework code in the course workload calculation.
+
+## Apache POI 5.2.5
+
+The Word and PowerPoint import features use Apache POI and its Java runtime dependencies to read `.doc`, `.docx` and `.pptx` files. These libraries are distributed under the Apache License 2.0:
+
+- `release/poi-5.2.5.jar`
+- `release/poi-ooxml-5.2.5.jar`
+- `release/poi-ooxml-lite-5.2.5.jar`
+- `release/poi-scratchpad-5.2.5.jar`
+- `release/xmlbeans-5.2.0.jar`
+- `release/commons-compress-1.25.0.jar`
+- `release/commons-io-2.15.1.jar`
+- `release/commons-codec-1.16.0.jar`
+- `release/commons-collections4-4.4.jar`
+- `release/commons-math3-3.6.1.jar`
+- `release/SparseBitSet-1.3.jar`
+- `release/curvesapi-1.08.jar`
+- `release/log4j-api-2.21.1.jar`
+- `release/log4j-core-2.21.1.jar`
+
+License and notice texts are included in the `META-INF` directory of each JAR.

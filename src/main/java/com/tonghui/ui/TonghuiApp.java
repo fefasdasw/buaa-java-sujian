@@ -8,7 +8,6 @@ public final class TonghuiApp {
     private TonghuiApp() {}
 
     public static void main(String[] args) {
-        OfficeConvertWorker.warmUp();
         SwingUtilities.invokeLater(() -> {
             configureStyle();
             new MainFrame().setVisible(true);

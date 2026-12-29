@@ -15,7 +15,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -23,7 +22,6 @@ import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.zip.ZipFile;
 
 final class FileImport {
     private static final int MAX_PAGES = 40;
@@ -41,14 +39,7 @@ final class FileImport {
         if (name.endsWith(".pptx")) return SlideImport.convert(file);
         if (name.endsWith(".png")) return List.of(readPng(file));
         if (name.endsWith(".pdf")) return renderPdf(file);
-        if (name.endsWith(".docx")) {
-            try {
-                List<byte[]> pages = exportedDocxPages(file);
-                if (pages != null) return pages;
-            } catch (IOException ignored) {
-            }
-        }
-        if (name.endsWith(".doc") || name.endsWith(".docx")) return convertWord(file);
+        if (name.endsWith(".doc") || name.endsWith(".docx")) return WordImport.convert(file);
         throw new IOException("仅支持 PDF、Word（.doc/.docx）、PNG 和 PPTX 文件");
     }
 
@@ -58,44 +49,6 @@ final class FileImport {
         if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0)
             throw new IOException("PNG 图片无法读取");
         return bytes;
-    }
-
-    private static List<byte[]> convertWord(File file) throws IOException, InterruptedException {
-        Path dir = Files.createTempDirectory("tonghui-word-");
-        Path pdf = dir.resolve("document.pdf");
-        try {
-            OfficeConvertWorker.convertWord(file, pdf.toFile());
-            if (!Files.isRegularFile(pdf) || Files.size(pdf) == 0) {
-                throw new IOException("Word 文档未能转换");
-            }
-            return renderPdf(pdf.toFile());
-        } finally {
-            deleteDirectory(dir);
-        }
-    }
-
-    static List<byte[]> exportedDocxPages(File file) throws IOException {
-        try (ZipFile zip = new ZipFile(file)) {
-            var documentEntry = zip.getEntry("word/document.xml");
-            if (documentEntry == null) return null;
-            String xml = new String(zip.getInputStream(documentEntry).readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            int pageCount = xml.split("<wp:anchor ", -1).length - 1;
-            if (pageCount == 0 || xml.contains("<w:t>") || xml.contains("<w:t ")) return null;
-            for (int number = 1; number <= pageCount; number++) {
-                if (!xml.contains("name=\"Page " + number + "\"")) return null;
-            }
-            if (pageCount > MAX_PAGES) throw new IOException("每次最多导入 40 页");
-            List<byte[]> pages = new ArrayList<>(pageCount);
-            for (int number = 1; number <= pageCount; number++) {
-                var entry = zip.getEntry("word/media/image" + number + ".png");
-                if (entry == null) return null;
-                byte[] bytes = zip.getInputStream(entry).readAllBytes();
-                if (ImageIO.read(new ByteArrayInputStream(bytes)) == null) return null;
-                pages.add(bytes);
-            }
-            return pages;
-        }
     }
 
     private static List<byte[]> renderPdf(File file) throws IOException {
@@ -163,16 +116,4 @@ final class FileImport {
         }
     }
 
-    private static void deleteDirectory(Path dir) {
-        try (var files = Files.list(dir)) {
-            for (Path path : files.toList()) Files.deleteIfExists(path);
-        } catch (IOException ignored) {
-            // Best-effort cleanup of the temporary conversion directory.
-        }
-        try {
-            Files.deleteIfExists(dir);
-        } catch (IOException ignored) {
-            // Best-effort cleanup of the temporary conversion directory.
-        }
-    }
 }
